@@ -12,6 +12,7 @@ import {
   isCrmHost,
   isCrmPath,
   isCrmReminderPath,
+  isCrmSiteAdminPath,
   toCrmPath,
 } from "../src/lib/crm-host";
 
@@ -139,6 +140,25 @@ check("the redirect is relative, so it cannot point elsewhere",
   signUp.endsWith("redirect_url=%2F"), signUp);
 check("sign-up itself is never rewritten under /crm",
   isCrmAuthPassthroughPath("/sign-up"));
+
+console.log("\nThe website's admin, served on the CRM host too");
+// After Clerk's primary domain moves, the website cannot sign anybody in,
+// so this becomes the only place these pages work.
+for (const path of ["/settings", "/pages", "/enquiries", "/exports", "/members"]) {
+  check(`${path.padEnd(12)} is served here`, isCrmSiteAdminPath(path));
+}
+check("and so are their child paths",
+  isCrmSiteAdminPath("/members/abc/edit") && isCrmSiteAdminPath("/pages/new"));
+// Lookalikes must not slip through: these paths are passed straight to the
+// route rather than rewritten under /crm, so a loose match serves the wrong
+// page entirely.
+check("a lookalike does not", !isCrmSiteAdminPath("/settings-export"));
+check("nor does another lookalike", !isCrmSiteAdminPath("/membersomething"));
+check("the CRM's own paths are not in this set", !isCrmSiteAdminPath("/crm"));
+check("nor is the member's own profile",
+  !isCrmSiteAdminPath("/my-profile"));
+check("nor the site's public pages",
+  !isCrmSiteAdminPath("/") && !isCrmSiteAdminPath("/directory"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

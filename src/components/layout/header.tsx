@@ -2,6 +2,10 @@ import Link from "next/link";
 import { getAuthContext } from "@/lib/auth";
 import { isLinkedMember } from "@/lib/member-access";
 import { AuthButtons } from "@/components/layout/auth-buttons";
+import {
+  AUTH_ON_PLATFORM_DOMAIN,
+  siteAppHost,
+} from "@/lib/chapter-host";
 import { MobileNav } from "@/components/layout/mobile-nav";
 
 const navLinks = [
@@ -65,7 +69,13 @@ export async function Header() {
           {visibleLinks.length > 1 ? (
             <MobileNav links={visibleLinks} />
           ) : null}
-          <AuthButtons />
+          <AuthButtons
+            appSignInUrl={
+              AUTH_ON_PLATFORM_DOMAIN
+                ? `https://${siteAppHost()}/`
+                : undefined
+            }
+          />
         </div>
       </div>
     </header>

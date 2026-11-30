@@ -6,15 +6,20 @@
  * host that should NOT resolve to a chapter and does is a data leak, not a
  * routing bug.
  */
+import { execFileSync } from "node:child_process";
 import {
+  AUTH_ON_PLATFORM_DOMAIN,
   CHAPTER_SLUG_HEADER,
   PLATFORM_DOMAIN,
   SITE_CHAPTER_SLUG,
   chapterCrmHost,
   chapterSlugProblem,
   chapterWorkshopHost,
+  isLegacyCrmHost,
   isPlatformPath,
   isValidChapterSlug,
+  platformHost,
+  siteAppHost,
   normaliseHost,
   routeForHost,
   toPlatformPath,
@@ -158,6 +163,45 @@ check("a blank override is ignored",
   chapterCrmHost("crewe", "") === `crewe-crm.${PLATFORM_DOMAIN}`);
 check("a null override is ignored",
   chapterCrmHost("crewe", null) === `crewe-crm.${PLATFORM_DOMAIN}`);
+
+console.log("\nWhere the signed-in pages live");
+// Off by default, so none of this changes until the day Clerk's primary
+// domain moves and the flag is set in the same deploy.
+check("the move is off by default", AUTH_ON_PLATFORM_DOMAIN === false);
+check("so the app is still on the original CRM host",
+  siteAppHost() === "crm.bnidabbers.co.uk", siteAppHost());
+check("the old CRM host is recognised as the old one",
+  isLegacyCrmHost("crm.bnidabbers.co.uk") && isLegacyCrmHost("CRM.bnidabbers.co.uk:443"));
+check("and the product domain's CRM host is not",
+  !isLegacyCrmHost(`dabbers-crm.${PLATFORM_DOMAIN}`));
+check("nothing is not the old host",
+  !isLegacyCrmHost(null) && !isLegacyCrmHost(""));
+check("the chapter admin area is on the product domain",
+  platformHost() === `admin.${PLATFORM_DOMAIN}`, platformHost());
+
+// The flag is read at module load, so the other side of it needs its own
+// process. Worth the awkwardness: this is the switch the whole migration
+// turns on, and testing only the off state would test nothing.
+const moved = JSON.parse(
+  execFileSync(
+    "node",
+    [
+      "--env-file=.env.local",
+      "node_modules/tsx/dist/cli.mjs",
+      "scripts/probe-auth-host.ts",
+    ],
+    {
+      env: { ...process.env, NEXT_PUBLIC_AUTH_ON_PLATFORM_DOMAIN: "1" },
+      encoding: "utf8",
+    },
+  ).trim(),
+) as { moved: boolean; app: string; platform: string };
+
+check("with the flag set, the move is on", moved.moved === true);
+check("and the app moves to the product domain",
+  moved.app === `dabbers-crm.${PLATFORM_DOMAIN}`, moved.app);
+check("while the admin area stays where it was",
+  moved.platform === `admin.${PLATFORM_DOMAIN}`, moved.platform);
 
 console.log("\nHost normalising");
 check("a port is stripped", normaliseHost("example.com:3000") === "example.com");

@@ -1,10 +1,14 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
 import {
+  AUTH_ON_PLATFORM_DOMAIN,
   CHAPTER_AREA_HEADER,
   CHAPTER_SLUG_HEADER,
   SITE_CHAPTER_SLUG,
+  isLegacyCrmHost,
+  platformHost,
   routeForHost,
+  siteAppHost,
   toPlatformPath,
   type HostRoute,
 } from "@/lib/chapter-host";
@@ -15,6 +19,7 @@ import {
   isCrmAuthPassthroughPath,
   isCrmMemberPassthroughPath,
   isCrmReminderPath,
+  isCrmSiteAdminPath,
   toCrmPath,
 } from "@/lib/crm-host";
 import {
@@ -61,6 +66,11 @@ const isProtectedRoute = createRouteMatcher([
 ]);
 
 const WORKSHOP_ROBOTS_TXT = "User-agent: *\nDisallow: /\n";
+
+/** The chapter admin area, which moves to its own host rather than the CRM. */
+function isPlatformPathname(pathname: string): boolean {
+  return pathname === "/platform" || pathname.startsWith("/platform/");
+}
 
 /**
  * Tells the page which chapter the host resolved to.
@@ -139,6 +149,18 @@ export default clerkMiddleware(
   async (auth, req) => {
     const route = routeForHost(req.headers.get("host"));
 
+    // The old CRM address is on the website's domain, which stops being able
+    // to sign anybody in once Clerk moves. It is on a printed poster and in
+    // members' inboxes, so it keeps working -- by sending people to where the
+    // CRM now answers.
+    if (AUTH_ON_PLATFORM_DOMAIN && isLegacyCrmHost(req.headers.get("host"))) {
+      const url = new URL(req.url);
+      url.host = siteAppHost();
+      url.protocol = "https:";
+      url.port = "";
+      return NextResponse.redirect(url, 307);
+    }
+
     const workshopResponse = handleWorkshopRequest(req, route);
     if (workshopResponse) {
       return workshopResponse;
@@ -158,6 +180,20 @@ export default clerkMiddleware(
         const passthrough = NextResponse.next(forward);
         passthrough.headers.set("x-robots-tag", CRM_NOINDEX);
         return passthrough;
+      }
+
+      // The marketing site's own admin, served here as well as there. After
+      // Clerk's primary domain moves, the website cannot sign anybody in, so
+      // this becomes the only place these pages work. Only on this
+      // deployment's own chapter: nobody else has a website to administer.
+      if (
+        route.slug === SITE_CHAPTER_SLUG &&
+        isCrmSiteAdminPath(req.nextUrl.pathname)
+      ) {
+        await auth.protect();
+        const adminPage = NextResponse.next(forward);
+        adminPage.headers.set("x-robots-tag", CRM_NOINDEX);
+        return adminPage;
       }
 
       // Member pages that are not under /crm but have to work here, such as
@@ -228,6 +264,24 @@ export default clerkMiddleware(
       }
       response.headers.set("x-robots-tag", CRM_NOINDEX);
       return response;
+    }
+
+    // Everything that needs a password has moved to the product domain, so
+    // send it there rather than trying to authenticate on a domain Clerk no
+    // longer serves. Reminder links are left alone: they carry their own
+    // token, work without a session, and are already in people's inboxes.
+    if (
+      AUTH_ON_PLATFORM_DOMAIN &&
+      isProtectedRoute(req) &&
+      !isReminderLink(req)
+    ) {
+      const url = new URL(req.url);
+      url.host = isPlatformPathname(req.nextUrl.pathname)
+        ? platformHost()
+        : siteAppHost();
+      url.protocol = "https:";
+      url.port = "";
+      return NextResponse.redirect(url, 307);
     }
 
     if (isProtectedRoute(req) && !isReminderLink(req)) {

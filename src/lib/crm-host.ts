@@ -102,6 +102,32 @@ export function isCrmMemberPassthroughPath(pathname: string): boolean {
 }
 
 /**
+ * The chapter's own site-admin pages, served on its CRM host as well.
+ *
+ * These run the marketing website -- its pages, its enquiries, its member
+ * records, its settings. They have always lived on the website's own domain,
+ * which stops working the moment Clerk's primary domain moves: cookies do not
+ * cross a root domain and satellite domains cost $10 a month each. So the
+ * website becomes purely public and everything needing a password is served
+ * here instead.
+ *
+ * Reachable only on the site chapter's own CRM host -- the caller checks
+ * that. Another chapter has no marketing site to administer, and its admins
+ * are turned away by requireSiteAdmin() even if they find the address.
+ */
+const SITE_ADMIN_PREFIXES = [
+  "/members",
+  "/settings",
+  "/pages",
+  "/enquiries",
+  "/exports",
+];
+
+export function isCrmSiteAdminPath(pathname: string): boolean {
+  return SITE_ADMIN_PREFIXES.some((prefix) => isUnder(pathname, prefix));
+}
+
+/**
  * CRM routes that need the admin role on top of membership.
  *
  * Matched on the path after rewriting so one rule covers both hosts. Without

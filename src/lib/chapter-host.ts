@@ -183,6 +183,41 @@ export function routeForHost(host: string | null | undefined): HostRoute {
 }
 
 /**
+ * Has sign-in moved to the product domain?
+ *
+ * Clerk cookies cannot cross a root domain, and satellite domains are $10 a
+ * month each. So rather than buy them, everything that needs a password
+ * moves to the product domain and the chapter's own site becomes purely
+ * public.
+ *
+ * It is a switch because it has to flip at the same moment Clerk's primary
+ * domain changes -- not before, or the admin pages point somewhere that
+ * cannot sign anybody in; not after, or they point somewhere that no longer
+ * can. Set NEXT_PUBLIC_AUTH_ON_PLATFORM_DOMAIN=1 in the same deploy that
+ * carries the new publishable key.
+ */
+export const AUTH_ON_PLATFORM_DOMAIN =
+  (process.env.NEXT_PUBLIC_AUTH_ON_PLATFORM_DOMAIN ?? "").trim() === "1";
+
+/** Where this deployment's own signed-in pages live, wherever that is today. */
+export function siteAppHost(): string {
+  return AUTH_ON_PLATFORM_DOMAIN
+    ? `${SITE_CHAPTER_SLUG}${CRM_LABEL_SUFFIX}.${PLATFORM_DOMAIN}`
+    : normaliseHost(LEGACY_CRM_HOST);
+}
+
+/** Where the chapter admin area lives. */
+export function platformHost(): string {
+  return `admin.${PLATFORM_DOMAIN}`;
+}
+
+/** Somebody still using the old CRM address after the move. */
+export function isLegacyCrmHost(host: string | null | undefined): boolean {
+  const normalised = normaliseHost(host);
+  return normalised !== "" && normalised === normaliseHost(LEGACY_CRM_HOST);
+}
+
+/**
  * Where a chapter's CRM lives, for links that leave the app.
  *
  * The site's own chapter keeps its original address rather than being told
