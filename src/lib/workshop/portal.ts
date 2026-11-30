@@ -6,7 +6,13 @@ import {
   workshopSessions,
   type WorkshopContact,
 } from "@/db/schema";
-import { OTHER_SEAT, getTeam, isTeamId, type TeamId } from "@/lib/workshop/config";
+import {
+  OTHER_SEAT,
+  TEAMS,
+  isTeamId,
+  type Team,
+  type TeamId,
+} from "@/lib/workshop/config";
 import { emailKey, normaliseText, phoneKey } from "@/lib/workshop/normalise";
 import { memberKey } from "@/lib/workshop/roster";
 
@@ -159,7 +165,17 @@ export type PortalContact = {
   round: number;
 };
 
-function toPortalContact(row: WorkshopContact): PortalContact {
+/**
+ * The seat name is the chapter's own, so this takes the chapter's teams.
+ *
+ * It defaults to the constant, which is correct for the chapter that constant
+ * describes and wrong for everybody else -- so every caller that knows its
+ * chapter passes them, and the default is only a floor.
+ */
+function toPortalContact(
+  row: WorkshopContact,
+  teams: readonly Team[] = TEAMS,
+): PortalContact {
   const team = isTeamId(row.seatTeam) ? row.seatTeam : null;
   return {
     id: row.id,
@@ -173,7 +189,8 @@ function toPortalContact(row: WorkshopContact): PortalContact {
     seat:
       row.seatIndex === OTHER_SEAT
         ? row.category
-        : (getTeam(row.seatTeam)?.seats[row.seatIndex] ?? row.category),
+        : (teams.find((team) => team.id === row.seatTeam)?.seats[row.seatIndex] ??
+           row.category),
     seatTeam: team,
     submitterName: row.submitterName,
     claimedBy: row.claimedBy,
@@ -183,13 +200,16 @@ function toPortalContact(row: WorkshopContact): PortalContact {
   };
 }
 
-export async function listPortalContacts(sessionId: string): Promise<PortalContact[]> {
+export async function listPortalContacts(
+  sessionId: string,
+  teams: readonly Team[] = TEAMS,
+): Promise<PortalContact[]> {
   const rows = await db
     .select()
     .from(workshopContacts)
     .where(eq(workshopContacts.sessionId, sessionId))
     .orderBy(asc(workshopContacts.contactName));
-  return rows.map(toPortalContact);
+  return rows.map((row) => toPortalContact(row, teams));
 }
 
 export type ClaimResult =

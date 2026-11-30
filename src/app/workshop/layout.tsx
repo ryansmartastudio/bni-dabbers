@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { ChapterTeamsProvider } from "@/components/workshop/teams-context";
 import { WorkshopFooter } from "@/components/workshop/workshop-footer";
+import { getRequestChapterId } from "@/lib/chapter-request";
+import { getChapterTeams } from "@/lib/workshop/seats";
 
 /**
  * Belt and braces on indexing: the proxy sets `X-Robots-Tag` on every workshop
@@ -23,10 +26,18 @@ export const metadata: Metadata = {
   twitter: undefined,
 };
 
-export default function WorkshopLayout({ children }: LayoutProps<"/workshop">) {
+export default async function WorkshopLayout({
+  children,
+}: LayoutProps<"/workshop">) {
+  // Fetched once for the whole night rather than per component. Seats do not
+  // change mid-session, and every screen below needs them.
+  const teams = await getChapterTeams(await getRequestChapterId());
+
   return (
     <div id="workshop-root" className="relative flex min-h-dvh flex-col bg-surface">
-      <div className="flex-1">{children}</div>
+      <ChapterTeamsProvider teams={teams}>
+        <div className="flex-1">{children}</div>
+      </ChapterTeamsProvider>
       <WorkshopFooter />
     </div>
   );

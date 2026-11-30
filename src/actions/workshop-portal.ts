@@ -19,6 +19,7 @@ import {
   type PortalStats,
 } from "@/lib/workshop/portal";
 import { getWorkshopRoster, memberKey, type RosterMember } from "@/lib/workshop/roster";
+import { getChapterTeams } from "@/lib/workshop/seats";
 
 /**
  * Every action re-checks the password.
@@ -87,8 +88,9 @@ export async function openPortal(
     return { ok: false, error: "That password isn't right." };
   }
 
+  const chapterTeams = await getChapterTeams(await getRequestChapterId());
   const [contacts, roster, sessions] = await Promise.all([
-    listPortalContacts(contactsSessionId),
+    listPortalContacts(contactsSessionId, chapterTeams),
     getWorkshopRoster(await getRequestChapterId()),
     listPortalSessions(await getRequestChapterId()),
   ]);
@@ -108,8 +110,9 @@ export async function refreshPortal(
     // The roster comes back on every refresh, not only on sign-in: a member
     // returning days later has a stored password and no roster, and was being
     // offered a name list scraped off the contacts instead.
+    const chapterTeams = await getChapterTeams(await getRequestChapterId());
     const [contacts, stats, roster, sessions] = await Promise.all([
-      listPortalContacts(contactsSessionId),
+      listPortalContacts(contactsSessionId, chapterTeams),
       getPortalStats(contactsSessionId, memberName),
       getWorkshopRoster(await getRequestChapterId()),
       listPortalSessions(await getRequestChapterId()),

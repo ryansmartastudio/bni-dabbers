@@ -10,6 +10,7 @@ import { joinWorkshop, leaveWorkshop } from "@/lib/workshop/participants";
 import { getWorkshopRoster } from "@/lib/workshop/roster";
 import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
 import { getLiveSession, resolveState, roundNumber } from "@/lib/workshop/session";
+import { getChapterTeams } from "@/lib/workshop/seats";
 
 export type SubmitResponse = {
   ok: boolean;
@@ -40,8 +41,12 @@ export async function addWorkshopContact(
     return { ok: false, error: "Round 1 is your own team's seats only." };
   }
 
-  const blocked = await getBlockedNames(await getRequestChapterId());
-  const result = await submitContact(session.id, round, input, blocked);
+  const chapterId = await getRequestChapterId();
+  const [blocked, teams] = await Promise.all([
+    getBlockedNames(chapterId),
+    getChapterTeams(chapterId),
+  ]);
+  const result = await submitContact(session.id, round, input, blocked, teams);
 
   if (!result.ok) return { ok: false, error: result.error };
 

@@ -12,13 +12,13 @@ import { Odometer } from "@/components/workshop/odometer";
 import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
 import {
   NAMES_PER_SEAT,
-  TEAMS,
   TEAM_TARGET,
   getTeam,
   type WorkshopConstants,
 } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
+import { useChapterTeams } from "@/components/workshop/teams-context";
 
 const POLL_MS = 1000;
 
@@ -135,7 +135,8 @@ export function Board({
     return () => clearTimeout(id);
   }, [snapshot.milestones]);
 
-  const leaderPoints = Math.max(...TEAMS.map((t) => snapshot.points[t.id] ?? 0));
+  const teams = useChapterTeams();
+  const leaderPoints = Math.max(...teams.map((t) => snapshot.points[t.id] ?? 0));
   const roundOpen = snapshot.state === "round1" || snapshot.state === "round2";
   const latest = snapshot.recent[0];
 
@@ -199,7 +200,7 @@ export function Board({
       </header>
 
       <div className="workshop-board-cols">
-        {TEAMS.map((team) => {
+        {teams.map((team) => {
           const seats = snapshot.seats[team.id] ?? [0, 0, 0, 0, 0];
           const filled = seats.reduce((a, b) => a + b, 0);
           const points = snapshot.points[team.id] ?? 0;
@@ -446,6 +447,7 @@ function Lobby({
   joinUrl: string;
   reduced: boolean;
 }) {
+  const lobbyTeams = useChapterTeams();
   const joined = snapshot.participants;
 
   return (
@@ -478,7 +480,7 @@ function Lobby({
           </p>
         ) : (
           <div className="workshop-lobby-teams">
-            {TEAMS.map((team) => {
+            {lobbyTeams.map((team) => {
               const mine = joined.filter((p) => p.team === team.id);
               return (
                 <div key={team.id} className="workshop-lobby-team">

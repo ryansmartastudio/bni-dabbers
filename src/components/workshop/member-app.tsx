@@ -16,13 +16,13 @@ import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
 import {
   NAMES_PER_SEAT,
   OTHER_SEAT,
-  TEAMS,
   getTeam,
   type TeamId,
 } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { RosterMember } from "@/lib/workshop/roster";
 import type { ParsedContact } from "@/lib/workshop/vcard";
+import { useChapterTeams } from "@/components/workshop/teams-context";
 
 const POLL_MS = 2500;
 
@@ -430,6 +430,7 @@ function TeamChip({
   onMove: () => void;
   onPickTeam: (team: TeamId) => void;
 }) {
+  const pickableTeams = useChapterTeams();
   const t = identity ? getTeam(identity.team) : null;
   if (!identity || !t) return null;
 
@@ -464,7 +465,7 @@ function TeamChip({
             even.
           </p>
           <div className="mt-2 grid gap-1.5">
-            {TEAMS.filter((team) => team.id !== identity.team).map((team) => (
+            {pickableTeams.filter((team) => team.id !== identity.team).map((team) => (
               <button
                 key={team.id}
                 type="button"
@@ -534,7 +535,10 @@ function SeatList({
   reduced: boolean;
   onPick: (pick: Chosen) => void;
 }) {
-  const teams = allTeams ? TEAMS : TEAMS.filter((t) => t.id === myTeam);
+  const chapterTeams = useChapterTeams();
+  const teams = allTeams
+    ? chapterTeams
+    : chapterTeams.filter((t) => t.id === myTeam);
 
   return (
     <div className="mt-4 space-y-5">
@@ -622,7 +626,10 @@ function ChosenSeat({
   snapshot: WorkshopSnapshot;
   onBack: () => void;
 }) {
-  const team = getTeam(chosen.team);
+  // The chapter's own seat name, not the constant's: this is the line the
+  // member reads back before they commit a contact to a seat.
+  const teams = useChapterTeams();
+  const team = teams.find((candidate) => candidate.id === chosen.team) ?? getTeam(chosen.team);
   const isOther = chosen.index === OTHER_SEAT;
   const name = isOther ? `Other ${team?.name} contact` : (team?.seats[chosen.index] ?? "");
   const count = isOther ? 0 : (snapshot.seats[chosen.team]?.[chosen.index] ?? 0);

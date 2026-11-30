@@ -15,9 +15,10 @@ import {
 } from "@/actions/workshop-admin";
 import { AdminTabs } from "@/components/workshop/admin-tabs";
 import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
-import { TEAMS, type WorkshopConstants } from "@/lib/workshop/config";
+import { type WorkshopConstants } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
+import { useChapterTeams } from "@/components/workshop/teams-context";
 
 const POLL_MS = 2000;
 
@@ -72,6 +73,7 @@ export function AdminPanel({
   basePath,
   portalPassword,
 }: AdminPanelProps) {
+  const teams = useChapterTeams();
   const { snapshot, secondsLeft } = useSnapshot(initial, POLL_MS);
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -176,7 +178,7 @@ export function AdminPanel({
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {TEAMS.map((team) => (
+          {teams.map((team) => (
             <div key={team.id} className="rounded-lg bg-surface-muted px-3 py-2">
               <p className="text-xs font-semibold text-muted">{team.name}</p>
               <p className="text-lg font-bold" style={{ color: team.accent }}>

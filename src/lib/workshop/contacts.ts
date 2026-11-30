@@ -9,6 +9,7 @@ import {
   TEAMS,
   getTeam,
   isTeamId,
+  type Team,
   type TeamId,
 } from "@/lib/workshop/config";
 import {
@@ -163,6 +164,7 @@ export async function submitContact(
   round: 1 | 2,
   input: SubmitInput,
   blockedNames: string[],
+  teams: readonly Team[] = TEAMS,
 ): Promise<SubmitResult> {
   const parsed = validateInput(input);
   if (!parsed.ok) return parsed;
@@ -179,7 +181,8 @@ export async function submitContact(
   const isOther = value.seatIndex === OTHER_SEAT;
   const seatName = isOther
     ? value.category
-    : (getTeam(value.seatTeam)?.seats[value.seatIndex] ?? value.category);
+    : (teams.find((team) => team.id === value.seatTeam)?.seats[value.seatIndex] ??
+       value.category);
 
   const nameKey = normaliseText(value.contactName);
   const companyKey = normaliseText(value.company);
