@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CrmSidebar } from "@/components/crm/crm-sidebar";
+import { getSiteChapterId } from "@/lib/chapters";
 import { countPipeline } from "@/lib/crm/visitors";
 import { requireChapterMember } from "@/lib/member-access";
 import { getChapterSettingsFor } from "@/lib/settings";
@@ -40,6 +41,7 @@ export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
         chapterName={settings.chapterName}
         counts={counts}
         isAdmin={role === "admin"}
+        isSiteChapter={member.chapterId === (await getSiteChapterId())}
       />
       {/* min-h-0 is load-bearing below `lg`, where #crm-root is a COLUMN:
           a flex child defaults to min-height:auto, so without it this wrapper

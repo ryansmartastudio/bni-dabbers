@@ -19,6 +19,12 @@ type Props = {
   chapterName: string;
   counts: Counts;
   isAdmin: boolean;
+  /**
+   * Whether this chapter is the one whose marketing website this deployment
+   * serves. Only that chapter has a website to administer, so only its CRM
+   * shows the links to it.
+   */
+  isSiteChapter: boolean;
 };
 
 const SCOPES = [
@@ -36,7 +42,13 @@ const SCOPES = [
  * mine" is somewhere you went, so the back button and a pasted link should
  * both honour it.
  */
-export function CrmSidebar({ meName, chapterName, counts, isAdmin }: Props) {
+export function CrmSidebar({
+  meName,
+  chapterName,
+  counts,
+  isAdmin,
+  isSiteChapter,
+}: Props) {
   const pathname = usePathname();
   const params = useSearchParams();
   const [open, setOpen] = useState(false);
@@ -197,6 +209,37 @@ export function CrmSidebar({ meName, chapterName, counts, isAdmin }: Props) {
         </>
       ) : null}
 
+      {/* The website's own admin. It used to live on the website, which can
+          no longer sign anybody in, so signing in lands you here instead --
+          and there was nothing linking back to it. The meeting sheet is for
+          every member; the rest runs the public site. */}
+      {isSiteChapter ? (
+        <>
+          <p className="px-2 pb-1 pt-5 text-[11px] font-bold uppercase tracking-[0.07em] text-ink-muted">
+            Website
+          </p>
+          <SiteLink href="/exports" pathname={pathname} onClick={close}>
+            Meeting sheet &amp; exports
+          </SiteLink>
+          {isAdmin ? (
+            <>
+              <SiteLink href="/members" pathname={pathname} onClick={close}>
+                Member records
+              </SiteLink>
+              <SiteLink href="/pages" pathname={pathname} onClick={close}>
+                Pages
+              </SiteLink>
+              <SiteLink href="/enquiries" pathname={pathname} onClick={close}>
+                Enquiries
+              </SiteLink>
+              <SiteLink href="/settings" pathname={pathname} onClick={close}>
+                Chapter settings
+              </SiteLink>
+            </>
+          ) : null}
+        </>
+      ) : null}
+
       <div className="mt-auto space-y-2 pt-4">
         <Link
           href="https://www.bnidabbers.co.uk"
@@ -264,5 +307,37 @@ export function CrmSidebar({ meName, chapterName, counts, isAdmin }: Props) {
         {nav}
       </aside>
     </>
+  );
+}
+
+/**
+ * A link out of the CRM into the website's own admin.
+ *
+ * These are served on this host by a passthrough in the proxy rather than
+ * being rewritten under /crm, so they are ordinary same-origin links.
+ */
+function SiteLink({
+  href,
+  pathname,
+  onClick,
+  children,
+}: {
+  href: string;
+  pathname: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  const active = pathname === href || pathname.startsWith(`${href}/`);
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${
+        active ? "bg-bni text-white" : "text-foreground hover:bg-surface-muted"
+      }`}
+    >
+      {children}
+    </Link>
   );
 }
