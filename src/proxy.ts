@@ -5,6 +5,7 @@ import {
   CHAPTER_SLUG_HEADER,
   SITE_CHAPTER_SLUG,
   routeForHost,
+  toPlatformPath,
   type HostRoute,
 } from "@/lib/chapter-host";
 import { isClerkProxyEnabled } from "@/lib/clerk-config";
@@ -48,6 +49,9 @@ const isProtectedRoute = createRouteMatcher([
   // above rather than by narrowing this pattern, so a new /crm page is
   // protected by default.
   "/crm(.*)",
+  // The platform area is reachable on the main domain too, as the fallback
+  // if DNS for the admin host misbehaves. It must be protected there as well.
+  "/platform(.*)",
   "/members(.*)",
   "/exports(.*)",
   "/settings(.*)",
@@ -193,6 +197,35 @@ export default clerkMiddleware(
         response = NextResponse.rewrite(url, forward);
       }
 
+      response.headers.set("x-robots-tag", CRM_NOINDEX);
+      return response;
+    }
+
+    // The platform admin area, where chapters are created. Protected like
+    // the CRM and then checked again on the page: the middleware can only ask
+    // "is anybody signed in", and the answer that matters -- "is this one of
+    // the two people who may create chapters" -- needs a database read and a
+    // Clerk-verified email, which is the page's job.
+    if (route.kind === "platform") {
+      const forward = chapterHeaders(req, null);
+
+      if (isCrmAuthPassthroughPath(req.nextUrl.pathname)) {
+        const passthrough = NextResponse.next(forward);
+        passthrough.headers.set("x-robots-tag", CRM_NOINDEX);
+        return passthrough;
+      }
+
+      await auth.protect();
+
+      const target = toPlatformPath(req.nextUrl.pathname);
+      let response: NextResponse;
+      if (target === req.nextUrl.pathname) {
+        response = NextResponse.next(forward);
+      } else {
+        const url = req.nextUrl.clone();
+        url.pathname = target;
+        response = NextResponse.rewrite(url, forward);
+      }
       response.headers.set("x-robots-tag", CRM_NOINDEX);
       return response;
     }

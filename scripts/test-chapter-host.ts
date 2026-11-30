@@ -13,9 +13,11 @@ import {
   chapterCrmHost,
   chapterSlugProblem,
   chapterWorkshopHost,
+  isPlatformPath,
   isValidChapterSlug,
   normaliseHost,
   routeForHost,
+  toPlatformPath,
 } from "../src/lib/chapter-host";
 
 let pass = 0, fail = 0;
@@ -51,6 +53,16 @@ check("admin is the platform, not a chapter",
   route(`admin.${PLATFORM_DOMAIN}`) === "platform");
 // Reserved, so nobody can take the address the admin area answers on.
 check("and nobody can be the chapter 'admin'", !isValidChapterSlug("admin"));
+
+console.log("\nWhere the admin host's paths land");
+check("its root is the chapter list", toPlatformPath("/") === "/platform");
+check("a bare path is prefixed", toPlatformPath("/new") === "/platform/new");
+check("an already-prefixed path is left alone",
+  toPlatformPath("/platform/new") === "/platform/new");
+check("a lookalike is NOT left alone",
+  toPlatformPath("/platformer") === "/platform/platformer");
+check("the prefix is recognised", isPlatformPath("/platform") && isPlatformPath("/platform/new"));
+check("and a lookalike is not", !isPlatformPath("/platformer"));
 
 console.log("\nDabbers' existing addresses keep working");
 check("its CRM still resolves",
@@ -106,6 +118,22 @@ check("-crm is explained",
 check("reserved is explained",
   (chapterSlugProblem("admin") ?? "").includes("reserved"));
 check("a good slug has no problem", chapterSlugProblem("crewe") === null);
+
+console.log("\nThis deployment's own chapter keeps its original addresses");
+// The pattern-built host is a promise about DNS somebody still has to make.
+// The original one is in members' inboxes and resolves today.
+check("its CRM host is the one that already works",
+  chapterCrmHost(SITE_CHAPTER_SLUG) === "crm.bnidabbers.co.uk",
+  chapterCrmHost(SITE_CHAPTER_SLUG));
+check("its workshop host is too",
+  chapterWorkshopHost(SITE_CHAPTER_SLUG) === "visitorworkshop.bnidabbers.co.uk",
+  chapterWorkshopHost(SITE_CHAPTER_SLUG));
+check("and both still resolve back to it",
+  route(chapterCrmHost(SITE_CHAPTER_SLUG)) === `crm:${SITE_CHAPTER_SLUG}` &&
+  route(chapterWorkshopHost(SITE_CHAPTER_SLUG)) === `workshop:${SITE_CHAPTER_SLUG}`);
+check("another chapter gets the pattern, not this one's domain",
+  !chapterCrmHost("crewe").includes("bnidabbers"),
+  chapterCrmHost("crewe"));
 
 console.log("\nBuilding a chapter's addresses back");
 check("the workshop host round-trips",

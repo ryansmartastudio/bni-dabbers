@@ -1,0 +1,219 @@
+/**
+ * Creating a chapter.
+ *
+ * The write that matters most in the whole app: it touches five tables and
+ * cannot be a transaction, because the Neon HTTP driver has none. So the
+ * tests here are mostly about what is left behind when something goes wrong
+ * halfway, and about the pasted member list, which is the part a human types
+ * and therefore the part that will be wrong.
+ *
+ * Everything is cleaned up, and the real chapter's row counts are compared
+ * before and after.
+ */
+import { eq, sql } from "drizzle-orm";
+import { db } from "../src/db";
+import { chapterSeats, chapterSettings, chapters, members } from "../src/db/schema";
+import { createChapter } from "../src/lib/platform/create-chapter";
+import { listChapters } from "../src/lib/platform/list-chapters";
+import { readMemberCsv } from "../src/lib/platform/member-csv";
+import { isValidAdminSecretFor } from "../src/lib/workshop/admin";
+import { getChapterTeams } from "../src/lib/workshop/seats";
+import { getChapterSettingsFor } from "../src/lib/settings";
+
+let pass = 0, fail = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (ok) { pass++; console.log(`  PASS  ${label}`); }
+  else { fail++; console.log(`  FAIL  ${label} ${detail}`); }
+}
+
+type Row = Record<string, unknown>;
+async function realCounts(): Promise<string> {
+  const result = await db.execute(sql`
+    select (select count(*)::int from chapters) c,
+           (select count(*)::int from members) m,
+           (select count(*)::int from chapter_settings) s,
+           (select count(*)::int from chapter_seats) q
+  `);
+  const rows = (Array.isArray(result) ? result : (result as { rows: Row[] }).rows) as Row[];
+  return JSON.stringify(rows[0]);
+}
+
+async function main() {
+  const before = await realCounts();
+  console.log(`BEFORE ${before}\n`);
+
+  console.log("Reading a pasted member list");
+  const good = readMemberCsv(
+    "Name,Email,Company,Seat\nJane Smith,JANE@Example.co.uk ,Smith Ltd,Accountant\nBob De Vries,bob@example.co.uk,Vries Co,Builder",
+  );
+  check("it reads the rows", good.ok && good.rows.length === 2);
+  check("a full name is split on the last word",
+    good.ok && good.rows[1]?.firstName === "Bob De" && good.rows[1]?.lastName === "Vries",
+    good.ok ? JSON.stringify(good.rows[1]) : "");
+  check("the email is lowercased and trimmed",
+    good.ok && good.rows[0]?.email === "jane@example.co.uk");
+
+  const split = readMemberCsv(
+    "First name,Last name,Email,Power team\nAmy,Tester,amy@example.co.uk,pt\nBen,Tester,ben@example.co.uk,nonsense",
+  );
+  check("separate first and last name columns work", split.ok && split.rows.length === 2);
+  check("a known power team is kept", split.ok && split.rows[0]?.powerTeam === "pt");
+  // A typo in that column must not become a team: it would put somebody on
+  // the wrong board column all night.
+  check("an unknown one is dropped, not guessed",
+    split.ok && split.rows[1]?.powerTeam === undefined);
+
+  const quoted = readMemberCsv(
+    'Name,Email,Company\n"Smith, Jane",jane@example.co.uk,"Acme, Ltd"',
+  );
+  check("commas inside quotes survive",
+    quoted.ok && quoted.rows[0]?.company === "Acme, Ltd", JSON.stringify(quoted));
+
+  const noEmail = readMemberCsv("Name,Company\nJane Smith,Smith Ltd");
+  check("a list with no email column is refused", !noEmail.ok);
+  check("and says what it needs",
+    !noEmail.ok && noEmail.error.toLowerCase().includes("email"));
+
+  const badRow = readMemberCsv("Name,Email\nJane Smith,not-an-email");
+  check("a bad address is refused", !badRow.ok);
+  check("and names the row, so it can be found in a spreadsheet",
+    !badRow.ok && badRow.error.includes("Row 2"), !badRow.ok ? badRow.error : "");
+
+  check("an empty list is fine, not an error",
+    readMemberCsv("").ok && readMemberCsv("   ").ok);
+
+  console.log("\nRefusing a bad chapter before anything is written");
+  const chaptersBefore = (await listChapters()).length;
+  check("a blank name is refused", !(await createChapter({
+    name: "", slug: "zz-nope", venueName: "", venueAddress: "",
+    meetingDay: "", meetingStart: "", meetingEnd: "",
+  })).ok);
+  check("a reserved slug is refused", !(await createChapter({
+    name: "Nope", slug: "admin", venueName: "", venueAddress: "",
+    meetingDay: "", meetingStart: "", meetingEnd: "",
+  })).ok);
+  check("a slug ending in -crm is refused", !(await createChapter({
+    name: "Nope", slug: "foo-crm", venueName: "", venueAddress: "",
+    meetingDay: "", meetingStart: "", meetingEnd: "",
+  })).ok);
+  check("an existing slug is refused", !(await createChapter({
+    name: "Nope", slug: "dabbers", venueName: "", venueAddress: "",
+    meetingDay: "", meetingStart: "", meetingEnd: "",
+  })).ok);
+  check("and none of them left a chapter behind",
+    (await listChapters()).length === chaptersBefore);
+
+  console.log("\nCreating one properly");
+  const slug = `zz-platform-${Date.now()}`;
+  const created = await createChapter({
+    name: "Throwaway Platform Test",
+    slug,
+    venueName: "The Test Rooms",
+    venueAddress: "Nowhere, NW1 1AA",
+    meetingDay: "Tuesday",
+    meetingStart: "07:00",
+    meetingEnd: "08:30",
+    tyfcbAmount: "1250000",
+    seats: [
+      { teamId: "pt", seatIndex: 0, name: "Scaffolder" },
+      { teamId: "pt", seatIndex: 1, name: "Groundworker" },
+    ],
+    members: good.ok ? good.rows : [],
+  });
+
+  if (!created.ok) {
+    check("it was created", false, created.error);
+    console.log(`\n${pass} passed, ${fail} failed`);
+    process.exit(1);
+  }
+
+  try {
+    check("it was created", created.ok);
+    check("it reports how many members went in", created.members === 2);
+    check("and hands back a workshop secret once", created.secret.length >= 16);
+
+    const settings = await getChapterSettingsFor(created.chapterId);
+    check("its settings are its own", settings.chapterName === "Throwaway Platform Test");
+    check("with its own venue", settings.venueName === "The Test Rooms");
+    check("and its own meeting day", settings.meetingDay === "Tuesday");
+    check("the typed figure is stored", Number(settings.tyfcbAmount) === 1250000);
+    // Blank on purpose: a chapter with no BNI Connect link must be skipped by
+    // the sync, not fall back to another chapter's total.
+    check("and it has no sync URL to inherit somebody else's total",
+      settings.tyfcbSourceUrl === null, String(settings.tyfcbSourceUrl));
+
+    const teams = await getChapterTeams(created.chapterId);
+    check("the seats it named are its own",
+      teams[0]?.seats[0] === "Scaffolder" && teams[0]?.seats[1] === "Groundworker",
+      JSON.stringify(teams[0]?.seats.slice(0, 2)));
+    check("the rest fall back to the template, not to nothing",
+      teams.flatMap((team) => team.seats).filter(Boolean).length === 20);
+
+    const [{ n: seatRows } = { n: 0 }] = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(chapterSeats)
+      .where(eq(chapterSeats.chapterId, created.chapterId))) as { n: number }[];
+    check("only the seats it was given were written", seatRows === 2, String(seatRows));
+
+    check("its secret opens its workshop",
+      (await isValidAdminSecretFor(created.chapterId, created.secret)) === true);
+    // The same secret must be useless anywhere else.
+    const real = await db.query.chapters.findFirst({ where: eq(chapters.slug, "dabbers") });
+    check("and opens nobody else's",
+      (await isValidAdminSecretFor(real!.id, created.secret)) === false);
+
+    const roster = await db
+      .select({ email: members.email })
+      .from(members)
+      .where(eq(members.chapterId, created.chapterId));
+    check("its members are attached to it", roster.length === 2);
+
+    const listed = (await listChapters()).find((row) => row.slug === slug);
+    check("it appears in the list", Boolean(listed));
+    check("with its member count", listed?.members === 2);
+    check("and is not flagged as unfinished",
+      Boolean(listed?.hasSettings && listed?.hasSeats && listed?.hasSecret));
+
+    console.log("\nA second one with the same slug");
+    const again = await createChapter({
+      name: "Duplicate", slug, venueName: "", venueAddress: "",
+      meetingDay: "", meetingStart: "", meetingEnd: "",
+    });
+    check("is refused", !again.ok);
+    check("and says where the clash is",
+      !again.ok && again.error.includes(slug), !again.ok ? again.error : "");
+
+    console.log("\nDeleting a chapter takes everything with it");
+    await db.delete(chapters).where(eq(chapters.id, created.chapterId));
+    const [{ n: settingsLeft } = { n: -1 }] = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(chapterSettings)
+      .where(eq(chapterSettings.chapterId, created.chapterId))) as { n: number }[];
+    const [{ n: seatsLeft } = { n: -1 }] = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(chapterSeats)
+      .where(eq(chapterSeats.chapterId, created.chapterId))) as { n: number }[];
+    const [{ n: membersLeft } = { n: -1 }] = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(members)
+      .where(eq(members.chapterId, created.chapterId))) as { n: number }[];
+    // This cascade is what makes a half-finished create safe to undo.
+    check("its settings went with it", settingsLeft === 0);
+    check("its seats went with it", seatsLeft === 0);
+    check("its members went with it", membersLeft === 0);
+  } finally {
+    await db.delete(chapters).where(eq(chapters.id, created.chapterId));
+  }
+
+  const after = await realCounts();
+  console.log(`\nAFTER  ${after}`);
+  check("the real chapter is untouched", before === after, `${before} -> ${after}`);
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  if (fail > 0) process.exit(1);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

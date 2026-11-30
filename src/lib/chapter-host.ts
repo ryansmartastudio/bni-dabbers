@@ -35,6 +35,20 @@ export const SITE_CHAPTER_SLUG =
 const CRM_LABEL_SUFFIX = "-crm";
 
 /**
+ * The addresses this deployment's own chapter had before the platform domain
+ * existed. They are on a printed QR poster and in members' inboxes, so they
+ * keep working and they stay the addresses we hand out for that chapter.
+ */
+const LEGACY_CRM_HOST = (process.env.NEXT_PUBLIC_CRM_HOST ?? "crm.bnidabbers.co.uk")
+  .trim()
+  .toLowerCase();
+const LEGACY_WORKSHOP_HOST = (
+  process.env.NEXT_PUBLIC_WORKSHOP_HOST ?? "visitorworkshop.bnidabbers.co.uk"
+)
+  .trim()
+  .toLowerCase();
+
+/**
  * Labels that can never be a chapter.
  *
  * `admin` is the platform area. The rest are the names infrastructure tends
@@ -117,12 +131,8 @@ export function chapterSlugProblem(slug: string): string | null {
  */
 function legacyHosts(): Map<string, HostRoute> {
   const map = new Map<string, HostRoute>();
-  const crm = normaliseHost(
-    process.env.NEXT_PUBLIC_CRM_HOST ?? "crm.bnidabbers.co.uk",
-  );
-  const workshop = normaliseHost(
-    process.env.NEXT_PUBLIC_WORKSHOP_HOST ?? "visitorworkshop.bnidabbers.co.uk",
-  );
+  const crm = normaliseHost(LEGACY_CRM_HOST);
+  const workshop = normaliseHost(LEGACY_WORKSHOP_HOST);
   if (crm) map.set(crm, { kind: "chapter", slug: SITE_CHAPTER_SLUG, area: "crm" });
   if (workshop) {
     map.set(workshop, { kind: "chapter", slug: SITE_CHAPTER_SLUG, area: "workshop" });
@@ -163,9 +173,21 @@ export function routeForHost(host: string | null | undefined): HostRoute {
     : { kind: "site" };
 }
 
-/** Where a chapter's CRM lives, for links that leave the app. */
+/**
+ * Where a chapter's CRM lives, for links that leave the app.
+ *
+ * The site's own chapter keeps its original address rather than being told
+ * about a new one: that host is in members' inboxes and resolves today, while
+ * the pattern-built one is a promise about DNS somebody still has to make.
+ */
 export function chapterCrmHost(slug: string, override?: string | null): string {
-  return normaliseHost(override) || `${slug}${CRM_LABEL_SUFFIX}.${PLATFORM_DOMAIN}`;
+  const chosen = normaliseHost(override);
+  if (chosen) return chosen;
+  if (slug === SITE_CHAPTER_SLUG) {
+    const legacy = normaliseHost(LEGACY_CRM_HOST);
+    if (legacy) return legacy;
+  }
+  return `${slug}${CRM_LABEL_SUFFIX}.${PLATFORM_DOMAIN}`;
 }
 
 /** Where a chapter's workshop lives, for the QR poster and the board. */
@@ -173,7 +195,30 @@ export function chapterWorkshopHost(
   slug: string,
   override?: string | null,
 ): string {
-  return normaliseHost(override) || `${slug}.${PLATFORM_DOMAIN}`;
+  const chosen = normaliseHost(override);
+  if (chosen) return chosen;
+  if (slug === SITE_CHAPTER_SLUG) {
+    const legacy = normaliseHost(LEGACY_WORKSHOP_HOST);
+    if (legacy) return legacy;
+  }
+  return `${slug}.${PLATFORM_DOMAIN}`;
+}
+
+/** Where the platform admin area lives, as a path on this app. */
+export const PLATFORM_PATH_PREFIX = "/platform";
+
+export function isPlatformPath(pathname: string): boolean {
+  return (
+    pathname === PLATFORM_PATH_PREFIX ||
+    pathname.startsWith(`${PLATFORM_PATH_PREFIX}/`)
+  );
+}
+
+/** Maps a path on the admin host onto its `/platform` route. */
+export function toPlatformPath(pathname: string): string {
+  if (isPlatformPath(pathname)) return pathname;
+  if (pathname === "/") return PLATFORM_PATH_PREFIX;
+  return `${PLATFORM_PATH_PREFIX}${pathname}`;
 }
 
 /**

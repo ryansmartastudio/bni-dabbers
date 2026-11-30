@@ -207,6 +207,28 @@ export const chapterSeats = pgTable("chapter_seats", {
   ),
 ]);
 
+/**
+ * Who may create and manage chapters.
+ *
+ * A third kind of admin, and not a flag on a member row: being able to create
+ * chapters is not a fact about one chapter's membership, and keying it to a
+ * member would mean losing it the day that member were made inactive.
+ *
+ * Matched on the verified email, the same way the CRM's member allowlist
+ * works, so somebody can be named before they have ever signed in.
+ */
+export const platformAdmins = pgTable("platform_admins", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  email: text("email").notNull(),
+  name: text("name"),
+  clerkUserId: text("clerk_user_id"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+}, (table) => [
+  uniqueIndex("platform_admins_email_idx").on(table.email),
+]);
+
 export const memberInvites = pgTable("member_invites", {
   id: uuid("id").defaultRandom().primaryKey(),
   memberId: uuid("member_id")
