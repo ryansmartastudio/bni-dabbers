@@ -1,0 +1,11 @@
+-- Which power team a member belongs to.
+--
+-- This lived in a hardcoded list of 34 real names in lib/workshop/roster.ts,
+-- which doubled as the workshop's sign-in allowlist: a member not on the list
+-- could not sign in on the night at all. For any other chapter that list is
+-- 34 strangers, so the fact belongs on the member record.
+--
+-- Nullable on purpose. A member with no power team is a real state -- somebody
+-- who joined since the teams were drawn up -- and the workshop lets them pick
+-- one when they sign in.
+ALTER TABLE "members" ADD COLUMN IF NOT EXISTS "power_team" text;

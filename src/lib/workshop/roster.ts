@@ -10,7 +10,7 @@ import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
  * Members pick their own name when they join and their team comes from here,
  * so nobody has to remember which power team they are in at 06:45.
  */
-const TEAM_BY_MEMBER: Array<{ team: TeamId; names: string[] }> = [
+export const TEAM_BY_MEMBER: Array<{ team: TeamId; names: string[] }> = [
   {
     team: "pt",
     names: [
