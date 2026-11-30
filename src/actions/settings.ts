@@ -5,7 +5,7 @@ import { revalidateAiDiscovery } from "@/lib/ai/revalidate-discovery";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { charityLinks } from "@/db/schema";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import {
   saveAllSettingsSchema,
   type SaveAllSettingsValues,
@@ -17,7 +17,7 @@ import {
 } from "@/lib/settings";
 
 export async function saveAllSettings(data: SaveAllSettingsValues) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const parsed = saveAllSettingsSchema.parse(data);
   const existing = await getSiteChapterSettings();
 

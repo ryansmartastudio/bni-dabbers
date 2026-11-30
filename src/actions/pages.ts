@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { pages } from "@/db/schema";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { revalidateMarkdownForPage } from "@/lib/ai/revalidate-discovery";
 import { getPageById, getPagePublicPath } from "@/lib/pages";
 import { pageSchema, type PageFormValues } from "@/lib/validations";
@@ -41,7 +41,7 @@ function normalizePageValues(values: PageFormValues) {
 }
 
 export async function createPage(values: PageFormValues) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const parsed = pageSchema.safeParse(values);
   if (!parsed.success) {
     return {
@@ -57,7 +57,7 @@ export async function createPage(values: PageFormValues) {
 }
 
 export async function updatePage(id: string, values: PageFormValues) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const parsed = pageSchema.safeParse(values);
   if (!parsed.success) {
     return {
@@ -85,7 +85,7 @@ export async function updatePage(id: string, values: PageFormValues) {
 }
 
 export async function deletePage(id: string) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const existing = await getPageById(id);
   if (!existing) {
     return { success: false, error: "Page not found" };
@@ -97,7 +97,7 @@ export async function deletePage(id: string) {
 }
 
 export async function setPagePublished(id: string, published: boolean) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const [updated] = await db
     .update(pages)
     .set({ published, updatedAt: new Date() })

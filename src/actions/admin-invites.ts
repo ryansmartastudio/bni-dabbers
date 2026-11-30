@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import {
   getClerkErrorMessage,
   inviteAdmin,
@@ -13,7 +13,7 @@ import {
 const emailSchema = z.string().trim().email();
 
 export async function inviteAdminAction(email: string) {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   const parsed = emailSchema.safeParse(email);
   if (!parsed.success) {
@@ -30,7 +30,7 @@ export async function inviteAdminAction(email: string) {
 }
 
 export async function revokeAdminInviteAction(invitationId: string) {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   try {
     await revokeAdminInvite(invitationId);
@@ -42,7 +42,7 @@ export async function revokeAdminInviteAction(invitationId: string) {
 }
 
 export async function removeAdminAccessAction(userId: string) {
-  const { userId: currentUserId } = await requireAdmin();
+  const { userId: currentUserId } = await requireSiteAdmin();
 
   try {
     await removeAdminAccess(userId, currentUserId);

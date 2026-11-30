@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { listEnquiries } from "@/lib/enquiries";
 import { DatabaseSetupError } from "@/components/setup/database-error";
 import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
@@ -13,7 +13,7 @@ function formatDate(value: Date) {
 }
 
 export default async function EnquiriesAdminPage() {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   const result = await loadWithDatabaseSetupFallback(listEnquiries);
 

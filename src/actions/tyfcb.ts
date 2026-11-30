@@ -1,6 +1,6 @@
 "use server";
 
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { getSiteChapterId } from "@/lib/chapters";
 import {
   getSiteChapterSettings,
@@ -11,7 +11,7 @@ import { DEFAULT_TYFCB_SOURCE_URL } from "@/lib/tyfcb";
 import { syncTyfcbFromBni } from "@/lib/tyfcb-sync";
 
 export async function refreshTyfcbFromBni(options?: { force?: boolean }) {
-  await requireAdmin();
+  await requireSiteAdmin();
   return syncTyfcbFromBni(await getSiteChapterId(), {
     force: options?.force ?? true,
   });
@@ -22,7 +22,7 @@ export async function saveTyfcbSettings(values: {
   tyfcbSourceUrl: string;
   tyfcbAmountManual?: string;
 }) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const settings = await getSiteChapterSettings();
   const now = new Date();
 

@@ -3,8 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { crmVisitors } from "@/db/schema";
-import { requireAdmin } from "@/lib/auth";
-import { getDefaultChapterId } from "@/lib/chapters";
 import {
   addTimelineEntry,
   archiveVisitor,
@@ -443,8 +441,10 @@ export async function promoteSession(
   sessionId: string,
 ): Promise<Result<PromotionSummary>> {
   try {
-    await requireAdmin();
-    const chapterId = await getDefaultChapterId();
+    // Their own chapter, from their member record. It used to be the
+    // deployment's default chapter, so another chapter's admin would have
+    // promoted their workshop into this chapter's pipeline.
+    const { chapterId } = await requireChapterAdmin();
     const summary = await promoteWorkshopSession(chapterId, sessionId);
 
     revalidatePath("/crm");

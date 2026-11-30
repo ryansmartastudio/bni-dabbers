@@ -126,12 +126,10 @@ async function main() {
       company: "Alpha Co",
       companyKey: "alpha co",
       category: "Builder",
-      seat: "Builder",
       seatTeam: "pt",
       round: 1,
       seatIndex: 0,
       submitterName: "alpha Tester",
-      submitterKey: "alpha tester",
       submitterTeam: "pt",
       points: 1,
     });

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { getMemberAccessState } from "@/lib/member-invites";
 import { getMemberById } from "@/lib/members";
 import { MemberForm } from "@/components/members/member-form";
@@ -7,7 +7,7 @@ import { MemberForm } from "@/components/members/member-form";
 type EditMemberPageProps = PageProps<"/members/[id]/edit">;
 
 export default async function EditMemberPage({ params }: EditMemberPageProps) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const { id } = await params;
   const member = await getMemberById(id);
   if (!member) notFound();

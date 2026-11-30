@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { getSiteChapterSettings, getCharityLinks } from "@/lib/settings";
 import {
   listAdminUsers,
@@ -15,7 +15,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const { userId } = await requireAdmin();
+  const { userId } = await requireSiteAdmin();
 
   let settings;
   let charityLinks;

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { getDefaultChapterId } from "@/lib/chapters";
 import { members } from "@/db/schema";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { removeClerkAccessForMember } from "@/lib/clerk-members";
 import { requireMemberAccess } from "@/lib/member-access";
 import {
@@ -91,7 +91,7 @@ function getMemberWriteError(error: unknown): string | null {
 }
 
 export async function createMember(data: MemberFormValues): Promise<MemberSaveResult> {
-  await requireAdmin();
+  await requireSiteAdmin();
   const { parsed, error } = parseMemberForm(data);
   if (!parsed) return { success: false, error };
   const slug =
@@ -132,7 +132,7 @@ export async function updateMember(
   id: string,
   data: MemberFormValues,
 ): Promise<MemberSaveResult> {
-  await requireAdmin();
+  await requireSiteAdmin();
   const { parsed, error } = parseMemberForm(data);
   if (!parsed) return { success: false, error };
   const existing = await db.query.members.findFirst({
@@ -183,7 +183,7 @@ export async function updateMember(
 }
 
 export async function deleteMember(id: string) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const existing = await db.query.members.findFirst({
     where: eq(members.id, id),
   });

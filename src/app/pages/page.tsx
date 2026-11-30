@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { listAllPages } from "@/lib/pages";
 import { PagesListClient } from "@/components/pages/pages-list-client";
 import { DatabaseSetupError } from "@/components/setup/database-error";
@@ -8,7 +8,7 @@ import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 export const dynamic = "force-dynamic";
 
 export default async function PagesAdminPage() {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   const result = await loadWithDatabaseSetupFallback(listAllPages);
 

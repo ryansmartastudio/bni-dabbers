@@ -5,7 +5,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { memberInvites, members } from "@/db/schema";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import {
   clearMemberIdFromClerkUser,
   createMemberInvitation,
@@ -89,7 +89,7 @@ async function sendMemberInviteEmail(
 }
 
 export async function sendMemberInviteAction(memberId: string, email: string) {
-  const { userId } = await requireAdmin();
+  const { userId } = await requireSiteAdmin();
 
   const parsedEmail = emailSchema.safeParse(email);
   if (!parsedEmail.success) {
@@ -253,7 +253,7 @@ export async function sendMemberInviteAction(memberId: string, email: string) {
 }
 
 export async function resendMemberInviteAction(memberId: string) {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   const member = await getMemberById(memberId);
   if (!member) {
@@ -319,7 +319,7 @@ export async function resendMemberInviteAction(memberId: string) {
 }
 
 export async function revokeMemberInviteAction(memberId: string) {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   const member = await getMemberById(memberId);
   if (!member) {
@@ -356,7 +356,7 @@ export async function revokeMemberInviteAction(memberId: string) {
 }
 
 export async function removeMemberAccessAction(memberId: string) {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   const member = await getMemberById(memberId);
   if (!member) {
@@ -428,7 +428,7 @@ export type BulkInviteMemberResult = {
 };
 
 export async function bulkSendMemberInvitesAction(memberIds: string[]) {
-  await requireAdmin();
+  await requireSiteAdmin();
 
   const parsedIds = z.array(z.string().uuid()).min(1).safeParse(memberIds);
   if (!parsedIds.success) {

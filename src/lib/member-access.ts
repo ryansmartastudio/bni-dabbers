@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { memberInvites, members, type Member } from "@/db/schema";
 import { getRoleFromClaims, requireAuth, type UserRole } from "@/lib/auth";
+import { getSiteChapterId } from "@/lib/chapters";
 import { ENQUIRY_TO_EMAIL } from "@/lib/constants";
 import {
   buildMemberLinkedAdminNotice,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/email/member-linked-email";
 import { getCrmUrl } from "@/lib/crm-host";
 import { sendEmail } from "@/lib/email/resend";
+import { getMemberById } from "@/lib/members";
 import { getChapterSettingsFor } from "@/lib/settings";
 
 export type MemberLinkDiagnostics = {
@@ -443,11 +445,47 @@ export async function requireChapterMember() {
   return { ...context, member, chapterId: member.chapterId };
 }
 
+/**
+ * An admin, of the chapter this site belongs to.
+ *
+ * "Chapter admin" and "site admin" used to be the same flat Clerk role, so
+ * the moment a second chapter existed, its admins would have had the keys to
+ * this chapter's marketing site -- its pages, its enquiries, its settings and
+ * its member records. They are different jobs: running your own chapter's
+ * pipeline, and running this website.
+ */
+export async function requireSiteAdmin() {
+  const context = await requireAuth();
+  if (context.role !== "admin") {
+    redirect("/members");
+  }
+
+  const member = await getCurrentMember();
+  // An admin with no member row keeps the access they have today; there is
+  // no chapter to compare against, and locking them out would be a worse
+  // failure than the one being prevented.
+  if (member && member.chapterId !== (await getSiteChapterId())) {
+    redirect("/my-profile");
+  }
+
+  return context;
+}
+
 export async function requireMemberAccess(memberId: string) {
   const context = await requireAuth();
-  const isAdmin = context.role === "admin";
 
-  if (isAdmin) {
+  if (context.role === "admin") {
+    // Only inside their own chapter. This used to short-circuit on the role
+    // alone, with no chapter check at all, so an admin of any chapter could
+    // edit any member record in the database.
+    const [me, target] = await Promise.all([
+      getCurrentMember(),
+      getMemberById(memberId),
+    ]);
+    const theirChapter = me?.chapterId ?? (await getSiteChapterId());
+    if (!target || target.chapterId !== theirChapter) {
+      throw new Error("You do not have permission to edit this profile.");
+    }
     return { ...context, isAdmin: true as const };
   }
 
@@ -469,7 +507,13 @@ export async function isLinkedMember() {
 }
 
 export async function canUploadHeadshot(userId: string, role: string) {
-  if (role === "admin") return true;
   const member = await getCurrentMember();
-  return Boolean(member && member.clerkUserId === userId);
+  // Their own headshot, whichever chapter they belong to.
+  if (member && member.clerkUserId === userId) return true;
+  // An admin uploading on somebody else's behalf, but only for the chapter
+  // whose site this is -- the only one with a directory to put it on.
+  if (role === "admin") {
+    return !member || member.chapterId === (await getSiteChapterId());
+  }
+  return false;
 }

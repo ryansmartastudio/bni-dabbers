@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { requireAdmin } from "@/lib/auth";
+import { requireSiteAdmin } from "@/lib/member-access";
 import { getPageById } from "@/lib/pages";
 import { PageForm } from "@/components/pages/page-form";
 
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 type EditPageProps = PageProps<"/pages/[id]/edit">;
 
 export default async function EditPageAdminPage({ params }: EditPageProps) {
-  await requireAdmin();
+  await requireSiteAdmin();
   const { id } = await params;
   const page = await getPageById(id);
 
