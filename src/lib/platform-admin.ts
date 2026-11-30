@@ -1,6 +1,6 @@
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { eq, inArray } from "drizzle-orm";
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db";
 import { platformAdmins } from "@/db/schema";
@@ -82,13 +82,18 @@ export async function isPlatformAdmin(): Promise<boolean> {
 }
 
 /**
- * A 404, not a redirect to a sign-in page.
+ * A 404, not a redirect.
  *
- * Somebody who is not a platform admin should not learn that this area
- * exists, and a redirect to sign-in tells them it does.
+ * Two reasons, and the second one bites. Somebody who is not a platform admin
+ * should not learn that this area exists, and a redirect tells them it does.
+ *
+ * More practically: on the product domain the root IS this area, so the
+ * redirect to "/" this used to do sent a signed-in member who is not a
+ * platform admin straight back to the page that rejected them, forever. The
+ * comment here always said 404; the code did not.
  */
 export async function requirePlatformAdmin(): Promise<PlatformAdmin> {
   const admin = await getPlatformAdmin();
-  if (!admin) redirect("/");
+  if (!admin) notFound();
   return admin;
 }

@@ -51,6 +51,17 @@ check("case does not matter",
 console.log("\nThe platform admin area");
 check("admin is the platform, not a chapter",
   route(`admin.${PLATFORM_DOMAIN}`) === "platform");
+// The product domain's own root belongs to the product. Serving one
+// particular chapter's marketing site there is wrong twice over: it is not
+// what the domain is for, and it advertises one customer on the address
+// every other customer is given.
+check("the product domain's root is the platform, not a chapter's website",
+  route(PLATFORM_DOMAIN) === "platform", route(PLATFORM_DOMAIN));
+check("and so is www on it",
+  route(`www.${PLATFORM_DOMAIN}`) === "platform", route(`www.${PLATFORM_DOMAIN}`));
+check("while the chapter's own domain is still its website",
+  route("www.bnidabbers.co.uk") === "site" &&
+  route("bnidabbers.co.uk") === "site");
 // Reserved, so nobody can take the address the admin area answers on.
 check("and nobody can be the chapter 'admin'", !isValidChapterSlug("admin"));
 
@@ -77,8 +88,6 @@ check("so is the apex", route("bnidabbers.co.uk") === "site");
 
 console.log("\nHosts that must NOT become a chapter");
 check("nothing at all", route(null) === "site" && route("") === "site" && route(undefined) === "site");
-check("the platform apex itself", route(PLATFORM_DOMAIN) === "site");
-check("www on the platform domain", route(`www.${PLATFORM_DOMAIN}`) === "site");
 // A second label would need a certificate the wildcard does not cover, and
 // treating it as a chapter works locally and fails in production.
 check("a two-level subdomain", route(`a.b.${PLATFORM_DOMAIN}`) === "site");

@@ -149,7 +149,16 @@ export function routeForHost(host: string | null | undefined): HostRoute {
   if (legacy) return legacy;
 
   const domain = normaliseHost(PLATFORM_DOMAIN);
-  if (domain === "" || !normalised.endsWith(`.${domain}`)) {
+  if (domain === "") return { kind: "site" };
+
+  // The product domain's own root belongs to the product, not to the chapter
+  // whose marketing site happens to share this deployment. Landing on
+  // bnivisitorworkshop.co.uk and being shown one particular chapter's website
+  // is wrong twice over: it is not what that domain is for, and it quietly
+  // advertises one customer on the address every other customer is given.
+  if (normalised === domain) return { kind: "platform" };
+
+  if (!normalised.endsWith(`.${domain}`)) {
     return { kind: "site" };
   }
 
@@ -159,7 +168,7 @@ export function routeForHost(host: string | null | undefined): HostRoute {
   // in development and fails in production.
   if (label === "" || label.includes(".")) return { kind: "site" };
 
-  if (label === "admin") return { kind: "platform" };
+  if (label === "admin" || label === "www") return { kind: "platform" };
 
   if (label.endsWith(CRM_LABEL_SUFFIX)) {
     const slug = label.slice(0, -CRM_LABEL_SUFFIX.length);
