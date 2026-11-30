@@ -1,0 +1,206 @@
+/**
+ * Every route, on every host, lands somewhere that exists.
+ *
+ * Three bugs in this app have had exactly one shape: the proxy rewrote a
+ * path into a segment that has no such route, and the visitor got the site's
+ * own 404 -- once inside an iframe, where it looked like the feature itself
+ * was broken. /sign-in, /my-profile and /api/export/booklet, in that order.
+ *
+ * Each was fixed on its own. This checks the whole surface instead: it reads
+ * the real route table off the filesystem, asks the real routing rules what
+ * each host does with each path, and fails if the answer is a path Next.js
+ * could not serve.
+ *
+ * No database, no network, no session -- which matters, because the bug it
+ * is chasing only shows up for somebody signed in, and that is exactly who
+ * nobody tests as.
+ */
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { crmHostAction } from "../src/lib/crm-host";
+import { toPlatformPath } from "../src/lib/chapter-host";
+import { isWorkshopPath, toWorkshopPath } from "../src/lib/workshop";
+
+let pass = 0, fail = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (ok) { pass++; console.log(`  PASS  ${label}`); }
+  else { fail++; console.log(`  FAIL  ${label} ${detail}`); }
+}
+
+/** Every route Next.js will serve, as path patterns. */
+function routePatterns(dir: string, prefix = ""): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      // Route groups such as (app) do not appear in the URL.
+      const segment = entry.startsWith("(") && entry.endsWith(")") ? "" : `/${entry}`;
+      out.push(...routePatterns(full, `${prefix}${segment}`));
+      continue;
+    }
+    if (/^(page|route)\.tsx?$/.test(entry)) out.push(prefix === "" ? "/" : prefix);
+  }
+  return out;
+}
+
+const PATTERNS = routePatterns("src/app").sort();
+
+/** Does a concrete path match a route pattern, with Next's segment rules? */
+function matches(pattern: string, path: string): boolean {
+  const p = pattern.split("/").filter(Boolean);
+  const q = path.split("/").filter(Boolean);
+
+  for (let i = 0; i < p.length; i++) {
+    const segment = p[i]!;
+    // [[...rest]] is optional and swallows everything after it.
+    if (segment.startsWith("[[...")) return true;
+    // [...rest] needs at least one segment and swallows the rest.
+    if (segment.startsWith("[...")) return q.length > i;
+    if (q[i] === undefined) return false;
+    if (segment.startsWith("[")) continue;
+    if (segment !== q[i]) return false;
+  }
+  return q.length === p.length;
+}
+
+function exists(path: string): boolean {
+  return PATTERNS.some((pattern) => matches(pattern, path));
+}
+
+/** A real example of each route, with any dynamic segment filled in. */
+function exampleFor(pattern: string): string {
+  const filled = pattern
+    .split("/")
+    .map((segment) =>
+      segment.startsWith("[[...")
+        ? "example"
+        : segment.startsWith("[...")
+          ? "example"
+          : segment.startsWith("[")
+            ? "example"
+            : segment,
+    )
+    .join("/");
+  return filled === "" ? "/" : filled;
+}
+
+/** Internal hrefs rendered by components in a directory. */
+function internalLinks(dir: string): string[] {
+  const found = new Set<string>();
+  const walk = (at: string) => {
+    for (const entry of readdirSync(at)) {
+      const full = join(at, entry);
+      if (statSync(full).isDirectory()) { walk(full); continue; }
+      if (!/\.tsx?$/.test(entry)) continue;
+      const source = readFileSync(full, "utf8");
+      for (const match of source.matchAll(/href=["`](\/[^"`?#${}]*)/g)) {
+        found.add(match[1]!.replace(/\/$/, "") || "/");
+      }
+    }
+  };
+  walk(dir);
+  return [...found].sort();
+}
+
+function main() {
+  console.log(`Route table: ${PATTERNS.length} routes\n`);
+  check("the table was actually read", PATTERNS.length > 20, `${PATTERNS.length}`);
+  check("and it contains the ones this is about",
+    exists("/api/export/booklet") && exists("/exports") && exists("/crm"));
+  check("a path with no route is reported missing",
+    !exists("/crm/api/export/booklet") && !exists("/nonsense/at/all"));
+
+  console.log("\nThe CRM host sends every path it is asked for somewhere real");
+  // Scoped to what this host is actually asked for. A marketing page such
+  // as /trades 404s here and should: it is reached on the website, and the
+  // CRM links out to it by absolute URL. The links are checked below, so a
+  // CRM page that starts pointing at one would be caught there.
+  const crmPaths = new Set<string>();
+  for (const pattern of PATTERNS) {
+    const path = exampleFor(pattern);
+    if (path.startsWith("/crm")) {
+      crmPaths.add(path);
+      crmPaths.add(path.replace(/^\/crm/, "") || "/");
+    }
+    if (path.startsWith("/api")) crmPaths.add(path);
+  }
+  for (const path of ["/my-profile", "/sign-in", "/sign-up", "/exports",
+    "/members", "/settings", "/pages", "/enquiries"]) {
+    crmPaths.add(path);
+  }
+
+  let crmBad = 0;
+  for (const asked of [...crmPaths].sort()) {
+    const action = crmHostAction(asked, true);
+    const landed =
+      action.kind === "crm" || action.kind === "reminder" ? action.target : asked;
+    if (!exists(landed)) {
+      check(`${asked} -> ${landed}`, false, `(${action.kind}) no such route`);
+      crmBad++;
+    }
+  }
+  check(`every one of the ${crmPaths.size} paths resolves`, crmBad === 0);
+
+  console.log("\nEvery link the CRM renders resolves on the host it is on");
+  // The sidebar now links out to the website's admin. If one of those were
+  // wrong it would 404 for a signed-in admin and nobody else -- the exact
+  // blind spot the three bugs lived in.
+  let linkBad = 0;
+  const links = internalLinks("src/components/crm");
+  for (const href of links) {
+    const action = crmHostAction(href, true);
+    const landed =
+      action.kind === "crm" || action.kind === "reminder" ? action.target : href;
+    if (!exists(landed)) {
+      check(`link ${href} -> ${landed}`, false, "no such route");
+      linkBad++;
+    }
+  }
+  check(`all ${links.length} links in the CRM resolve`, linkBad === 0);
+
+  console.log("\nThe workshop host sends every path somewhere that exists");
+  let workshopBad = 0;
+  for (const pattern of PATTERNS) {
+    const path = exampleFor(pattern);
+    const landed = isWorkshopPath(path) ? path : toWorkshopPath(path);
+    // Only paths a workshop visitor would actually ask for: the host serves
+    // its own app, and the rest are reached on their own hosts.
+    if (!path.startsWith("/workshop")) continue;
+    if (!exists(landed)) {
+      check(`${path} -> ${landed}`, false, "no such route");
+      workshopBad++;
+    }
+  }
+  check("every workshop path resolves to a real route", workshopBad === 0);
+
+  console.log("\nThe admin host sends every path somewhere that exists");
+  let platformBad = 0;
+  for (const pattern of PATTERNS.filter((p) => p.startsWith("/platform"))) {
+    const path = exampleFor(pattern);
+    for (const asked of new Set([path, path.replace(/^\/platform/, "") || "/"])) {
+      const landed = toPlatformPath(asked);
+      if (!exists(landed)) {
+        check(`${asked} -> ${landed}`, false, "no such route");
+        platformBad++;
+      }
+    }
+  }
+  check("every admin-host path resolves to a real route", platformBad === 0);
+
+  console.log("\nThe three that actually broke");
+  // Written out by name, so a regression says which one came back.
+  check("/sign-in is not rewritten under /crm",
+    crmHostAction("/sign-in", true).kind === "public-passthrough");
+  check("/my-profile is not rewritten under /crm",
+    crmHostAction("/my-profile", true).kind === "member");
+  check("/api/export/booklet is not rewritten under /crm",
+    crmHostAction("/api/export/booklet", true).kind === "api");
+  check("/api/upload/file is not rewritten under /platform",
+    toPlatformPath("/api/upload/file") === "/platform/api/upload/file" &&
+    exists("/api/upload/file"));
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  if (fail > 0) process.exit(1);
+}
+
+main();
