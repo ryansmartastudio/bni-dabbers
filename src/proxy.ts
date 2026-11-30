@@ -1,7 +1,12 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
-import { NextResponse, type NextRequest } from "next/server";
+import {
+  NextRequest,
+  NextResponse,
+  type NextFetchEvent,
+} from "next/server";
 import {
   AUTH_ON_PLATFORM_DOMAIN,
+  PLATFORM_DOMAIN,
   CHAPTER_AREA_HEADER,
   CHAPTER_SLUG_HEADER,
   SITE_CHAPTER_SLUG,
@@ -145,7 +150,31 @@ function handleWorkshopRequest(
   return response;
 }
 
-export default clerkMiddleware(
+/**
+ * Does Clerk serve this host?
+ *
+ * Once the primary domain moves, Clerk serves the product domain and nothing
+ * else. Running its middleware on the old domain is not merely pointless --
+ * a browser that signed in there still holds a __client_uat cookie, so Clerk
+ * sees "there should be a session here", starts a handshake against the new
+ * Frontend API, and that API rejects the redirect because the old domain is
+ * not one of its allowed origins. The visitor gets a JSON error instead of a
+ * page, on a host that is supposed to be public by construction.
+ *
+ * So Clerk only runs where Clerk lives. Nothing on the old domain needs a
+ * session any more: its private paths redirect to the product domain before
+ * any of this, and the rest is a public website.
+ */
+function clerkServesHost(host: string | null | undefined): boolean {
+  if (!AUTH_ON_PLATFORM_DOMAIN) return true;
+  const normalised = (host ?? "").trim().toLowerCase().split(":")[0] ?? "";
+  return (
+    normalised === PLATFORM_DOMAIN ||
+    normalised.endsWith(`.${PLATFORM_DOMAIN}`)
+  );
+}
+
+const withClerk = clerkMiddleware(
   async (auth, req) => {
     const route = routeForHost(req.headers.get("host"));
 
@@ -309,6 +338,98 @@ export default clerkMiddleware(
     },
   },
 );
+
+/**
+ * Clerk cookies left behind on a domain Clerk no longer serves.
+ *
+ * A browser that signed in on the old domain still holds __client_uat there.
+ * Clerk's middleware reads it, concludes "there should be a session here",
+ * and starts a handshake against the new Frontend API -- which rejects it,
+ * because the old domain is not one of its allowed origins. The visitor gets
+ * a JSON error instead of a page, on hosts that are meant to be public.
+ *
+ * Clerk still has to run: the site header calls auth() on every page, so
+ * skipping the middleware entirely turns every one of them into a 500. So
+ * the cookies are stripped from the request before Clerk sees it -- it then
+ * reads a plainly signed-out request and gets on with it -- and expired on
+ * the response, so the browser stops sending them at all.
+ */
+const STALE_CLERK_COOKIES = [
+  "__client_uat",
+  "__session",
+  "__clerk_db_jwt",
+  "__client",
+];
+
+function isStaleClerkCookie(name: string): boolean {
+  return STALE_CLERK_COOKIES.some(
+    (stale) => name === stale || name.startsWith(`${stale}_`),
+  );
+}
+
+function stripStaleClerkCookies(req: NextRequest): NextRequest {
+  const cookie = req.headers.get("cookie");
+  if (!cookie) return req;
+
+  const kept = cookie
+    .split(";")
+    .map((part) => part.trim())
+    .filter((part) => part !== "" && !isStaleClerkCookie(part.split("=")[0] ?? ""));
+
+  if (kept.length === cookie.split(";").filter((p) => p.trim() !== "").length) {
+    return req;
+  }
+
+  const headers = new Headers(req.headers);
+  if (kept.length > 0) headers.set("cookie", kept.join("; "));
+  else headers.delete("cookie");
+  return new NextRequest(req, { headers });
+}
+
+function expireStaleClerkCookies(req: NextRequest, response: Response): Response {
+  const cookie = req.headers.get("cookie");
+  if (!cookie) return response;
+
+  for (const part of cookie.split(";")) {
+    const name = part.trim().split("=")[0] ?? "";
+    if (!isStaleClerkCookie(name)) continue;
+    // Both scopes: Clerk sets some on the apex and some on the exact host.
+    response.headers.append(
+      "set-cookie",
+      `${name}=; Path=/; Max-Age=0; SameSite=Lax`,
+    );
+  }
+  return response;
+}
+
+export default async function proxy(req: NextRequest, event: NextFetchEvent) {
+  if (clerkServesHost(req.headers.get("host"))) {
+    return withClerk(req, event);
+  }
+
+  // Signing in on a host Clerk does not serve cannot work: the session
+  // cookie would have to be set for a domain Clerk no longer owns. A
+  // bookmark or an old link lands here, so it is sent on rather than shown
+  // a form that can never complete. The workshop is exempt -- nothing under
+  // it is a sign-in page, and it is public by construction.
+  if (
+    isCrmAuthPassthroughPath(req.nextUrl.pathname) &&
+    !isWorkshopPath(req.nextUrl.pathname) &&
+    !req.nextUrl.pathname.startsWith("/__clerk")
+  ) {
+    const url = new URL(req.url);
+    url.host = siteAppHost();
+    url.protocol = "https:";
+    url.port = "";
+    return NextResponse.redirect(url, 307);
+  }
+
+  const cleaned = stripStaleClerkCookies(req);
+  const response = await withClerk(cleaned, event);
+  return response instanceof Response
+    ? expireStaleClerkCookies(req, response)
+    : response;
+}
 
 export const config = {
   matcher: [
