@@ -1,18 +1,23 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse, type NextRequest } from "next/server";
+import {
+  CHAPTER_AREA_HEADER,
+  CHAPTER_SLUG_HEADER,
+  SITE_CHAPTER_SLUG,
+  routeForHost,
+  type HostRoute,
+} from "@/lib/chapter-host";
 import { isClerkProxyEnabled } from "@/lib/clerk-config";
 import {
   CRM_NOINDEX,
   isCrmAdminPath,
   isCrmAuthPassthroughPath,
-  isCrmHost,
   isCrmMemberPassthroughPath,
   isCrmReminderPath,
   toCrmPath,
 } from "@/lib/crm-host";
 import {
   WORKSHOP_NOINDEX,
-  isWorkshopHost,
   isWorkshopPath,
   toWorkshopPath,
 } from "@/lib/workshop";
@@ -54,18 +59,49 @@ const isProtectedRoute = createRouteMatcher([
 const WORKSHOP_ROBOTS_TXT = "User-agent: *\nDisallow: /\n";
 
 /**
+ * Tells the page which chapter the host resolved to.
+ *
+ * Set on every request this file handles and DELETED on every other one. A
+ * browser can send whatever headers it likes, so without that delete, posting
+ * `x-chapter-slug: someone-else` at the marketing site would be enough to
+ * read another chapter's data. Trust comes from the hostname, never from the
+ * request.
+ */
+function chapterHeaders(req: NextRequest, slug: string | null, area?: string) {
+  const headers = new Headers(req.headers);
+  headers.delete(CHAPTER_SLUG_HEADER);
+  headers.delete(CHAPTER_AREA_HEADER);
+  if (slug) {
+    headers.set(CHAPTER_SLUG_HEADER, slug);
+    if (area) headers.set(CHAPTER_AREA_HEADER, area);
+  }
+  return { request: { headers } };
+}
+
+/**
  * Serves the visitor workshop from its own subdomain and keeps it out of search.
  *
  * Returns a response when the request belongs to the workshop, otherwise `null`
  * so the normal site (including Clerk route protection) handles it.
  */
-function handleWorkshopRequest(req: NextRequest): NextResponse | null {
-  const onWorkshopHost = isWorkshopHost(req.headers.get("host"));
+function handleWorkshopRequest(
+  req: NextRequest,
+  route: HostRoute,
+): NextResponse | null {
+  const onWorkshopHost = route.kind === "chapter" && route.area === "workshop";
   const { pathname } = req.nextUrl;
 
   if (!onWorkshopHost && !isWorkshopPath(pathname)) {
     return null;
   }
+
+  // On the main domain's /workshop fallback there is no chapter in the host,
+  // so it serves this deployment's own chapter -- which is what that fallback
+  // has always meant.
+  const slug = onWorkshopHost && route.kind === "chapter"
+    ? route.slug
+    : SITE_CHAPTER_SLUG;
+  const forward = chapterHeaders(req, slug, "workshop");
 
   // Clerk's optional frontend-API proxy must keep working untouched.
   if (pathname.startsWith("/__clerk/")) {
@@ -86,9 +122,9 @@ function handleWorkshopRequest(req: NextRequest): NextResponse | null {
   if (onWorkshopHost && !isWorkshopPath(pathname)) {
     const url = req.nextUrl.clone();
     url.pathname = toWorkshopPath(pathname);
-    response = NextResponse.rewrite(url);
+    response = NextResponse.rewrite(url, forward);
   } else {
-    response = NextResponse.next();
+    response = NextResponse.next(forward);
   }
 
   response.headers.set("x-robots-tag", WORKSHOP_NOINDEX);
@@ -97,7 +133,9 @@ function handleWorkshopRequest(req: NextRequest): NextResponse | null {
 
 export default clerkMiddleware(
   async (auth, req) => {
-    const workshopResponse = handleWorkshopRequest(req);
+    const route = routeForHost(req.headers.get("host"));
+
+    const workshopResponse = handleWorkshopRequest(req, route);
     if (workshopResponse) {
       return workshopResponse;
     }
@@ -107,12 +145,13 @@ export default clerkMiddleware(
     // the rewrite happens here, after protection, and the decision is made on
     // the rewritten path. Anything on this host that is not a reminder link
     // needs a signed-in member, so a route added later is private by default.
-    if (isCrmHost(req.headers.get("host"))) {
+    if (route.kind === "chapter" && route.area === "crm") {
+      const forward = chapterHeaders(req, route.slug, "crm");
       // Clerk's own pages and its frontend-API proxy serve themselves on this
       // host. Rewriting them under /crm makes the sign-in page require a
       // sign-in, which is an infinite redirect.
       if (isCrmAuthPassthroughPath(req.nextUrl.pathname)) {
-        const passthrough = NextResponse.next();
+        const passthrough = NextResponse.next(forward);
         passthrough.headers.set("x-robots-tag", CRM_NOINDEX);
         return passthrough;
       }
@@ -122,7 +161,7 @@ export default clerkMiddleware(
       // served from their own route rather than rewritten into a 404.
       if (isCrmMemberPassthroughPath(req.nextUrl.pathname)) {
         await auth.protect();
-        const memberPage = NextResponse.next();
+        const memberPage = NextResponse.next(forward);
         memberPage.headers.set("x-robots-tag", CRM_NOINDEX);
         return memberPage;
       }
@@ -147,11 +186,11 @@ export default clerkMiddleware(
 
       let response: NextResponse;
       if (target === req.nextUrl.pathname) {
-        response = NextResponse.next();
+        response = NextResponse.next(forward);
       } else {
         const url = req.nextUrl.clone();
         url.pathname = target;
-        response = NextResponse.rewrite(url);
+        response = NextResponse.rewrite(url, forward);
       }
 
       response.headers.set("x-robots-tag", CRM_NOINDEX);
@@ -170,6 +209,12 @@ export default clerkMiddleware(
         return Response.redirect(new URL("/members", req.url));
       }
     }
+
+    // Everything else is this deployment's own site, including the /crm
+    // fallback that reminder emails still point at. Returned explicitly
+    // rather than falling through, because this is what strips a chapter
+    // header somebody tried to send us.
+    return NextResponse.next(chapterHeaders(req, SITE_CHAPTER_SLUG, "site"));
   },
   {
     frontendApiProxy: {

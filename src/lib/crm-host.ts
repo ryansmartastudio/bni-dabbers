@@ -12,7 +12,7 @@
  * except the reminder links, which carry their own single-purpose token.
  */
 
-import { normaliseHost } from "@/lib/workshop";
+import { routeForHost } from "@/lib/chapter-host";
 
 export const CRM_PATH_PREFIX = "/crm";
 
@@ -22,9 +22,16 @@ export const CRM_HOST = process.env.NEXT_PUBLIC_CRM_HOST ?? "crm.bnidabbers.co.u
 export const CRM_NOINDEX =
   "noindex, nofollow, noarchive, noimageindex, nosnippet";
 
+/**
+ * Is this host serving a CRM?
+ *
+ * Any chapter's, as with the workshop above. Every chapter has its own CRM
+ * address, and all of them need the protection this answer switches on, so
+ * the question is "is this a CRM host" rather than "is this THE CRM host".
+ */
 export function isCrmHost(host: string | null | undefined): boolean {
-  const normalised = normaliseHost(host);
-  return normalised !== "" && normalised === normaliseHost(CRM_HOST);
+  const route = routeForHost(host);
+  return route.kind === "chapter" && route.area === "crm";
 }
 
 export function isCrmPath(pathname: string): boolean {

@@ -1,47 +1,89 @@
 import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { cache } from "react";
 import { db } from "@/db";
 import { chapters, type Chapter } from "@/db/schema";
+import { CHAPTER_SLUG_HEADER, SITE_CHAPTER_SLUG } from "@/lib/chapter-host";
 
 /**
  * Which chapter a request belongs to.
  *
- * There is one chapter today, so everything resolves to it. The point of this
- * file is that the resolution happens in ONE place: when a second chapter
- * arrives, the workshop host and the signed-in member become the inputs here
- * rather than something to go and find at thirty call sites.
+ * Two different questions live here, and mixing them up is how a chapter ends
+ * up reading another chapter's data:
  *
- * The slug is configurable so a second deployment can point at its own row
- * without a code change.
+ *   getSiteChapter()     the chapter this deployment's MARKETING SITE is.
+ *                        Always Dabbers. Safe on a statically rendered page.
+ *   getRequestChapter()  the chapter THIS REQUEST is for, from the host.
+ *                        The only correct answer inside the CRM, the workshop
+ *                        and the platform admin area.
+ *
+ * `getRequestChapter()` reads a request header, so calling it from a
+ * marketing page would drag that page out of static rendering — the same trap
+ * the CRM layout avoids by hiding the site chrome in CSS rather than reading
+ * headers in the root layout. Marketing pages want `getSiteChapter()`.
  */
-export const DEFAULT_CHAPTER_SLUG =
-  process.env.DEFAULT_CHAPTER_SLUG?.trim() || "dabbers";
 
-/** Never changes while the process lives, and every request needs it. */
-let cached: Promise<Chapter> | undefined;
+/** Kept for existing callers; the slug of this deployment's own chapter. */
+export const DEFAULT_CHAPTER_SLUG = SITE_CHAPTER_SLUG;
 
-async function load(): Promise<Chapter> {
+/**
+ * One lookup per chapter per request.
+ *
+ * Deliberately NOT a module-level cache. The old one held a single chapter
+ * for the life of the process, which is both wrong now that there are several
+ * and stale when one is renamed or switched off. React's cache gives the
+ * dedupe without the staleness, and the lookup is a unique-index hit.
+ */
+const loadBySlug = cache(async (slug: string): Promise<Chapter | null> => {
   const row = await db.query.chapters.findFirst({
-    where: eq(chapters.slug, DEFAULT_CHAPTER_SLUG),
+    where: eq(chapters.slug, slug),
   });
+  return row ?? null;
+});
 
+/** The chapter this deployment's marketing site belongs to. */
+export async function getSiteChapter(): Promise<Chapter> {
+  const row = await loadBySlug(SITE_CHAPTER_SLUG);
   if (!row) {
     throw new Error(
-      `No chapter with slug "${DEFAULT_CHAPTER_SLUG}". Run the 0017 migration, which creates it.`,
+      `No chapter with slug "${SITE_CHAPTER_SLUG}". Run the 0017 migration, which creates it.`,
     );
   }
   return row;
 }
 
-export function getDefaultChapter(): Promise<Chapter> {
-  // Re-throwing a cached rejection would keep a transient database error alive
-  // for the life of the process, so a failure clears the cache.
-  cached ??= load().catch((error) => {
-    cached = undefined;
-    throw error;
-  });
-  return cached;
+export async function getSiteChapterId(): Promise<string> {
+  return (await getSiteChapter()).id;
 }
 
-export async function getDefaultChapterId(): Promise<string> {
-  return (await getDefaultChapter()).id;
+/** @deprecated Say which chapter you mean: getSiteChapter or getRequestChapter. */
+export const getDefaultChapter = getSiteChapter;
+/** @deprecated Say which chapter you mean: getSiteChapterId or getRequestChapterId. */
+export const getDefaultChapterId = getSiteChapterId;
+
+/**
+ * The chapter whose host this request arrived on.
+ *
+ * The slug comes from the header the proxy sets, and the proxy sets it from
+ * the hostname alone — never from anything the caller sent. Null means the
+ * host named a chapter that does not exist, or one that has been switched
+ * off; both are a 404 rather than a silent fallback, because falling back
+ * would mean showing somebody another chapter's board.
+ */
+export async function getRequestChapter(): Promise<Chapter | null> {
+  const slug = (await headers()).get(CHAPTER_SLUG_HEADER);
+  const row = await loadBySlug(slug?.trim() || SITE_CHAPTER_SLUG);
+  if (!row || !row.isActive) return null;
+  return row;
+}
+
+export async function requireRequestChapter(): Promise<Chapter> {
+  const chapter = await getRequestChapter();
+  if (!chapter) notFound();
+  return chapter;
+}
+
+export async function getRequestChapterId(): Promise<string> {
+  return (await requireRequestChapter()).id;
 }

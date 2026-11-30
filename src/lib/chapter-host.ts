@@ -1,0 +1,188 @@
+/**
+ * Which chapter a request belongs to, worked out from the host alone.
+ *
+ * Every chapter gets two addresses off one wildcard:
+ *
+ *   crewe.bnivisitorworkshop.co.uk       their workshop  (public)
+ *   crewe-crm.bnivisitorworkshop.co.uk   their CRM       (members only)
+ *   admin.bnivisitorworkshop.co.uk       the platform admin area
+ *
+ * This is deliberately string work and nothing else. It runs in the proxy on
+ * every single request, so it must not touch the database: a lookup there
+ * would put a query in front of every page load for the sake of a fact the
+ * hostname already carries. An unknown slug is not this file's problem — the
+ * page resolves it and 404s.
+ *
+ * The CRM and the workshop must stay on SEPARATE hosts rather than two paths
+ * on one. The proxy's workshop branch returns before auth.protect() ever
+ * runs, so anything served on a workshop host is public by construction.
+ */
+
+/** The domain every chapter's addresses hang off. */
+export const PLATFORM_DOMAIN =
+  process.env.NEXT_PUBLIC_PLATFORM_DOMAIN ?? "bnivisitorworkshop.co.uk";
+
+/**
+ * The chapter this deployment's marketing site belongs to.
+ *
+ * Lives here rather than in `chapters.ts` so the proxy can read it without
+ * importing the database layer.
+ */
+export const SITE_CHAPTER_SLUG =
+  process.env.DEFAULT_CHAPTER_SLUG?.trim() || "dabbers";
+
+/** What the CRM subdomain adds to a chapter's slug. */
+const CRM_LABEL_SUFFIX = "-crm";
+
+/**
+ * Labels that can never be a chapter.
+ *
+ * `admin` is the platform area. The rest are the names infrastructure tends
+ * to claim, and a chapter owning one of them would be a nuisance to undo
+ * once its links are in people's inboxes.
+ */
+const RESERVED_LABELS = new Set([
+  "admin",
+  "api",
+  "app",
+  "assets",
+  "blog",
+  "cdn",
+  "clerk",
+  "crm",
+  "dev",
+  "ftp",
+  "localhost",
+  "mail",
+  "preview",
+  "www",
+  "staging",
+  "static",
+  "support",
+  "test",
+]);
+
+export type ChapterArea = "crm" | "workshop";
+
+export type HostRoute =
+  /** A chapter's own CRM or workshop. */
+  | { kind: "chapter"; slug: string; area: ChapterArea }
+  /** The platform admin area, where chapters are created. */
+  | { kind: "platform" }
+  /** Anything else: the marketing site, as before. */
+  | { kind: "site" };
+
+/** Strips the port and normalises case so host comparisons are reliable. */
+export function normaliseHost(host: string | null | undefined): string {
+  if (!host) return "";
+  const [name] = host.trim().toLowerCase().split(":");
+  return name ?? "";
+}
+
+/**
+ * A usable chapter slug: lowercase letters, digits and single hyphens.
+ *
+ * `-crm` endings are refused because they are ambiguous — a chapter called
+ * `foo-crm` would claim `foo-crm.domain`, which is already `foo`'s CRM, and
+ * whichever rule ran first would quietly win.
+ */
+export function isValidChapterSlug(slug: string): boolean {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return false;
+  if (slug.length < 2 || slug.length > 40) return false;
+  if (slug.endsWith(CRM_LABEL_SUFFIX)) return false;
+  return !RESERVED_LABELS.has(slug);
+}
+
+/** The reason a slug was refused, for the chapter form to show. */
+export function chapterSlugProblem(slug: string): string | null {
+  if (slug.trim() === "") return "Give the chapter a short name for its web address.";
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+    return "Use lowercase letters, numbers and hyphens only.";
+  }
+  if (slug.length < 2) return "That is too short to be a web address.";
+  if (slug.length > 40) return "That is too long to be a web address.";
+  if (slug.endsWith(CRM_LABEL_SUFFIX)) {
+    return `A slug cannot end in "${CRM_LABEL_SUFFIX}" — that is how the CRM address is built.`;
+  }
+  if (RESERVED_LABELS.has(slug)) return `"${slug}" is reserved.`;
+  return null;
+}
+
+/**
+ * Hosts that belong to a chapter but do not follow the pattern.
+ *
+ * Dabbers was here before the platform domain existed, and its two addresses
+ * are already in members' inboxes and on a printed QR poster. They keep
+ * working for as long as they are pointed here.
+ */
+function legacyHosts(): Map<string, HostRoute> {
+  const map = new Map<string, HostRoute>();
+  const crm = normaliseHost(
+    process.env.NEXT_PUBLIC_CRM_HOST ?? "crm.bnidabbers.co.uk",
+  );
+  const workshop = normaliseHost(
+    process.env.NEXT_PUBLIC_WORKSHOP_HOST ?? "visitorworkshop.bnidabbers.co.uk",
+  );
+  if (crm) map.set(crm, { kind: "chapter", slug: SITE_CHAPTER_SLUG, area: "crm" });
+  if (workshop) {
+    map.set(workshop, { kind: "chapter", slug: SITE_CHAPTER_SLUG, area: "workshop" });
+  }
+  return map;
+}
+
+/** Which chapter and which half of the product a host is asking for. */
+export function routeForHost(host: string | null | undefined): HostRoute {
+  const normalised = normaliseHost(host);
+  if (normalised === "") return { kind: "site" };
+
+  const legacy = legacyHosts().get(normalised);
+  if (legacy) return legacy;
+
+  const domain = normaliseHost(PLATFORM_DOMAIN);
+  if (domain === "" || !normalised.endsWith(`.${domain}`)) {
+    return { kind: "site" };
+  }
+
+  const label = normalised.slice(0, -(domain.length + 1));
+  // Only one label deep. `a.b.domain` is nobody's address, and treating it as
+  // chapter "a.b" would hand out a certificate-less host that silently works
+  // in development and fails in production.
+  if (label === "" || label.includes(".")) return { kind: "site" };
+
+  if (label === "admin") return { kind: "platform" };
+
+  if (label.endsWith(CRM_LABEL_SUFFIX)) {
+    const slug = label.slice(0, -CRM_LABEL_SUFFIX.length);
+    return isValidChapterSlug(slug)
+      ? { kind: "chapter", slug, area: "crm" }
+      : { kind: "site" };
+  }
+
+  return isValidChapterSlug(label)
+    ? { kind: "chapter", slug: label, area: "workshop" }
+    : { kind: "site" };
+}
+
+/** Where a chapter's CRM lives, for links that leave the app. */
+export function chapterCrmHost(slug: string, override?: string | null): string {
+  return normaliseHost(override) || `${slug}${CRM_LABEL_SUFFIX}.${PLATFORM_DOMAIN}`;
+}
+
+/** Where a chapter's workshop lives, for the QR poster and the board. */
+export function chapterWorkshopHost(
+  slug: string,
+  override?: string | null,
+): string {
+  return normaliseHost(override) || `${slug}.${PLATFORM_DOMAIN}`;
+}
+
+/**
+ * The header the proxy uses to tell the page which chapter it resolved.
+ *
+ * A request can carry anything it likes, so the proxy SETS this on every
+ * request it handles and DELETES it otherwise. Without that, sending
+ * `x-chapter-slug: someone-else` to the marketing host would be enough to
+ * read another chapter's data.
+ */
+export const CHAPTER_SLUG_HEADER = "x-chapter-slug";
+export const CHAPTER_AREA_HEADER = "x-chapter-area";

@@ -8,7 +8,11 @@
  * as a fallback if DNS misbehaves on the day — both are noindexed.
  */
 
+import { normaliseHost, routeForHost } from "@/lib/chapter-host";
+
 export const WORKSHOP_PATH_PREFIX = "/workshop";
+
+export { normaliseHost };
 
 /** Host the workshop is served from. Override per environment if needed. */
 export const WORKSHOP_HOST =
@@ -17,16 +21,17 @@ export const WORKSHOP_HOST =
 export const WORKSHOP_NOINDEX =
   "noindex, nofollow, noarchive, noimageindex, nosnippet";
 
-/** Strips the port and normalises case so host comparisons are reliable. */
-export function normaliseHost(host: string | null | undefined): string {
-  if (!host) return "";
-  const [name] = host.trim().toLowerCase().split(":");
-  return name ?? "";
-}
-
+/**
+ * Is this host serving a workshop?
+ *
+ * Any chapter's workshop, not just this deployment's own. The host carries
+ * which chapter it is; `routeForHost` is the one place that decides, so a
+ * second chapter's address answers here without a second rule to keep in
+ * step with this one.
+ */
 export function isWorkshopHost(host: string | null | undefined): boolean {
-  const normalised = normaliseHost(host);
-  return normalised !== "" && normalised === normaliseHost(WORKSHOP_HOST);
+  const route = routeForHost(host);
+  return route.kind === "chapter" && route.area === "workshop";
 }
 
 export function isWorkshopPath(pathname: string): boolean {
