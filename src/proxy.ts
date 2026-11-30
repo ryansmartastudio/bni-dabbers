@@ -20,12 +20,8 @@ import {
 import { isClerkProxyEnabled } from "@/lib/clerk-config";
 import {
   CRM_NOINDEX,
-  isCrmAdminPath,
+  crmHostAction,
   isCrmAuthPassthroughPath,
-  isCrmMemberPassthroughPath,
-  isCrmReminderPath,
-  isCrmSiteAdminPath,
-  toCrmPath,
 } from "@/lib/crm-host";
 import {
   WORKSHOP_NOINDEX,
@@ -71,6 +67,19 @@ const isProtectedRoute = createRouteMatcher([
 ]);
 
 const WORKSHOP_ROBOTS_TXT = "User-agent: *\nDisallow: /\n";
+
+/**
+ * API routes belong to the app, not to a segment of it.
+ *
+ * Rewriting them the way pages are rewritten sends /api/export/booklet to
+ * /crm/api/export/booklet, which does not exist -- so the meeting sheet
+ * preview rendered the site's own 404 inside its iframe, and uploading a
+ * chapter logo from the admin host failed the same way. Every one of these
+ * routes guards itself; the host should not be deciding where they live.
+ */
+function isApiPath(pathname: string): boolean {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
 
 /** The chapter admin area, which moves to its own host rather than the CRM. */
 function isPlatformPathname(pathname: string): boolean {
@@ -202,48 +211,31 @@ const withClerk = clerkMiddleware(
     // needs a signed-in member, so a route added later is private by default.
     if (route.kind === "chapter" && route.area === "crm") {
       const forward = chapterHeaders(req, route.slug, "crm");
-      // Clerk's own pages and its frontend-API proxy serve themselves on this
-      // host. Rewriting them under /crm makes the sign-in page require a
-      // sign-in, which is an infinite redirect.
-      if (isCrmAuthPassthroughPath(req.nextUrl.pathname)) {
-        const passthrough = NextResponse.next(forward);
-        passthrough.headers.set("x-robots-tag", CRM_NOINDEX);
-        return passthrough;
+      const action = crmHostAction(
+        req.nextUrl.pathname,
+        route.slug === SITE_CHAPTER_SLUG,
+      );
+
+      const serve = (response: NextResponse) => {
+        response.headers.set("x-robots-tag", CRM_NOINDEX);
+        return response;
+      };
+
+      if (action.kind === "public-passthrough") {
+        return serve(NextResponse.next(forward));
       }
 
-      // The marketing site's own admin, served here as well as there. After
-      // Clerk's primary domain moves, the website cannot sign anybody in, so
-      // this becomes the only place these pages work. Only on this
-      // deployment's own chapter: nobody else has a website to administer.
-      if (
-        route.slug === SITE_CHAPTER_SLUG &&
-        isCrmSiteAdminPath(req.nextUrl.pathname)
-      ) {
+      if (action.kind === "api" || action.kind === "site-admin" || action.kind === "member") {
         await auth.protect();
-        const adminPage = NextResponse.next(forward);
-        adminPage.headers.set("x-robots-tag", CRM_NOINDEX);
-        return adminPage;
+        return serve(NextResponse.next(forward));
       }
 
-      // Member pages that are not under /crm but have to work here, such as
-      // the "we don't recognise you" screen at /my-profile. Protected, but
-      // served from their own route rather than rewritten into a 404.
-      if (isCrmMemberPassthroughPath(req.nextUrl.pathname)) {
-        await auth.protect();
-        const memberPage = NextResponse.next(forward);
-        memberPage.headers.set("x-robots-tag", CRM_NOINDEX);
-        return memberPage;
-      }
-
-      const target = toCrmPath(req.nextUrl.pathname);
-
-      if (!isCrmReminderPath(target)) {
+      if (action.kind !== "reminder") {
         await auth.protect();
 
-        // The admin check below this block is never reached on this host,
-        // because the branch returns. Reports are chapter-wide figures about
-        // who is doing what, so they get the same gate on both hosts.
-        if (isCrmAdminPath(target)) {
+        // Reports and member access are chapter-wide figures about who is
+        // doing what, so they get the same gate on both hosts.
+        if (action.adminOnly) {
           const { sessionClaims } = await auth();
           const role = (sessionClaims?.metadata as { role?: string } | undefined)
             ?.role;
@@ -253,17 +245,12 @@ const withClerk = clerkMiddleware(
         }
       }
 
-      let response: NextResponse;
-      if (target === req.nextUrl.pathname) {
-        response = NextResponse.next(forward);
-      } else {
-        const url = req.nextUrl.clone();
-        url.pathname = target;
-        response = NextResponse.rewrite(url, forward);
+      if (action.target === req.nextUrl.pathname) {
+        return serve(NextResponse.next(forward));
       }
-
-      response.headers.set("x-robots-tag", CRM_NOINDEX);
-      return response;
+      const url = req.nextUrl.clone();
+      url.pathname = action.target;
+      return serve(NextResponse.rewrite(url, forward));
     }
 
     // The platform admin area, where chapters are created. Protected like
@@ -281,6 +268,14 @@ const withClerk = clerkMiddleware(
       }
 
       await auth.protect();
+
+      // As on the CRM host: an API route is not part of this area and must
+      // not be rewritten into it. Uploading a chapter logo goes through one.
+      if (isApiPath(req.nextUrl.pathname)) {
+        const api = NextResponse.next(forward);
+        api.headers.set("x-robots-tag", CRM_NOINDEX);
+        return api;
+      }
 
       const target = toPlatformPath(req.nextUrl.pathname);
       let response: NextResponse;

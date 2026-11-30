@@ -13,6 +13,7 @@ import {
   isCrmPath,
   isCrmReminderPath,
   isCrmSiteAdminPath,
+  crmHostAction,
   toCrmPath,
 } from "../src/lib/crm-host";
 
@@ -159,6 +160,61 @@ check("nor is the member's own profile",
   !isCrmSiteAdminPath("/my-profile"));
 check("nor the site's public pages",
   !isCrmSiteAdminPath("/") && !isCrmSiteAdminPath("/directory"));
+
+console.log("\nWhat the CRM host does with a path, in order");
+// The ORDER is where every routing bug in this app has been: /sign-in
+// rewritten under /crm was an infinite redirect, /my-profile was a 404,
+// and /api/export/booklet was a 404 rendered inside the meeting sheet's
+// own preview iframe. One rule missing from a sequence nothing tested.
+const act = (path: string, site = true) => crmHostAction(path, site).kind;
+
+check("sign-in is served as it is, before anything else",
+  act("/sign-in") === "public-passthrough");
+check("so is sign-up", act("/sign-up") === "public-passthrough");
+check("and Clerk's proxy path", act("/__clerk/foo") === "public-passthrough");
+check("an API route is served where it is",
+  act("/api/export/booklet") === "api", act("/api/export/booklet"));
+check("and so is an upload", act("/api/upload/file") === "api");
+check("the website's admin is served here on its own chapter",
+  act("/exports") === "site-admin" && act("/settings") === "site-admin");
+check("but not on anybody else's chapter",
+  act("/exports", false) === "crm" && act("/settings", false) === "crm");
+check("a member's own profile is served as it is",
+  act("/my-profile") === "member");
+check("a reminder link needs no session",
+  act("/r/abc123") === "reminder" && act("/crm/r/abc123") === "reminder");
+check("everything else is rewritten under /crm",
+  act("/") === "crm" && act("/visitor/abc") === "crm");
+check("the root becomes the board",
+  (() => {
+    const action = crmHostAction("/", true);
+    return action.kind === "crm" && action.target === "/crm";
+  })());
+check("reports still need the admin gate",
+  (() => {
+    const action = crmHostAction("/reports", true);
+    return action.kind === "crm" && action.adminOnly;
+  })());
+check("the board does not",
+  (() => {
+    const action = crmHostAction("/", true);
+    return action.kind === "crm" && !action.adminOnly;
+  })());
+// The ordering trap in miniature: /api/... would be moved by toCrmPath, so
+// it has to be caught before the rewrite gets a chance.
+check("an API path would otherwise have been rewritten",
+  toCrmPath("/api/export/booklet") === "/crm/api/export/booklet");
+
+console.log("\nAPI routes are not part of any one area");
+// Rewriting them the way pages are rewritten sent /api/export/booklet to
+// /crm/api/export/booklet, which does not exist -- so the meeting sheet
+// preview rendered the site's own 404 inside its iframe.
+check("an API route is not a site-admin path",
+  !isCrmSiteAdminPath("/api/export/booklet"));
+check("nor is it rewritten by toCrmPath without being noticed",
+  toCrmPath("/api/export/booklet") === "/crm/api/export/booklet");
+// That last line is the bug, written down: toCrmPath WOULD move it, so the
+// proxy has to catch API paths before it gets the chance.
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail > 0) process.exit(1);

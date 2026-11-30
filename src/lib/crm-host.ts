@@ -144,6 +144,55 @@ export function isCrmAdminPath(pathname: string): boolean {
 }
 
 /**
+ * What the CRM host should do with a path, in one ordered decision.
+ *
+ * The order matters more than any single rule, and the order was where the
+ * bugs were: /sign-in rewritten under /crm became an infinite redirect,
+ * /my-profile became a 404, and /api/export/booklet became a 404 rendered
+ * inside the meeting sheet's own preview iframe. Each was a rule missing
+ * from a sequence nothing tested.
+ *
+ * So the sequence is a function, and it is tested. The proxy switches on
+ * the answer rather than re-deriving it.
+ */
+export type CrmHostAction =
+  /** Clerk's own pages. Served as they are, with no session required. */
+  | { kind: "public-passthrough" }
+  /** An API route: served where it is, behind a session. */
+  | { kind: "api" }
+  /** The website's admin, on the chapter that has a website. */
+  | { kind: "site-admin" }
+  /** A member page outside /crm, such as /my-profile. */
+  | { kind: "member" }
+  /** A one-click reminder link, which carries its own token. */
+  | { kind: "reminder"; target: string }
+  /** Anything else: rewritten under /crm, behind a session. */
+  | { kind: "crm"; target: string; adminOnly: boolean };
+
+export function crmHostAction(
+  pathname: string,
+  isSiteChapter: boolean,
+): CrmHostAction {
+  // First, or the host eats its own sign-in page.
+  if (isCrmAuthPassthroughPath(pathname)) return { kind: "public-passthrough" };
+
+  // Before the rewrite, or an API route is moved into a segment that has no
+  // such route and answers with the site's 404.
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    return { kind: "api" };
+  }
+
+  if (isSiteChapter && isCrmSiteAdminPath(pathname)) return { kind: "site-admin" };
+
+  if (isCrmMemberPassthroughPath(pathname)) return { kind: "member" };
+
+  const target = toCrmPath(pathname);
+  if (isCrmReminderPath(target)) return { kind: "reminder", target };
+
+  return { kind: "crm", target, adminOnly: isCrmAdminPath(target) };
+}
+
+/**
  * Where to send a member, for links that leave the app.
  *
  * Emails point at the subdomain now that it resolves. The main domain still
