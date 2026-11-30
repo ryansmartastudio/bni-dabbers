@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { members } from "@/db/schema";
 import type { TeamId } from "@/lib/workshop/config";
@@ -71,7 +71,9 @@ export function memberKey(name: string): string {
  * and so the two who joined since the Growth Plan was written (and therefore
  * have no team in it) can still sign in — they pick their team by hand.
  */
-export async function getWorkshopRoster(): Promise<RosterMember[]> {
+export async function getWorkshopRoster(
+  chapterId: string,
+): Promise<RosterMember[]> {
   try {
     const rows = await db
       .select({
@@ -80,7 +82,12 @@ export async function getWorkshopRoster(): Promise<RosterMember[]> {
         seat: members.bniSeat,
       })
       .from(members)
-      .where(eq(members.status, "active"));
+      .where(
+        and(
+          eq(members.chapterId, chapterId),
+          eq(members.status, "active"),
+        ),
+      );
 
     if (rows.length === 0) return FALLBACK_ROSTER;
 

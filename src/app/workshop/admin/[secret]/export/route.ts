@@ -1,3 +1,4 @@
+import { getRequestChapterId } from "@/lib/chapter-request";
 import ExcelJS from "exceljs";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -114,7 +115,7 @@ export async function GET(
 
   // ?session=<id> exports an archived run; without it, the live one.
   const requested = new URL(request.url).searchParams.get("session");
-  const sessionId = requested ?? (await getLiveSession()).id;
+  const sessionId = requested ?? (await getLiveSession(await getRequestChapterId())).id;
 
   if (!UUID.test(sessionId)) {
     return new Response("Not found", { status: 404 });

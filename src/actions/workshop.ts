@@ -1,5 +1,6 @@
 "use server";
 
+import { getRequestChapterId } from "@/lib/chapter-request";
 import {
   getBlockedNames,
   submitContact,
@@ -26,7 +27,7 @@ export type SubmitResponse = {
 export async function addWorkshopContact(
   input: SubmitInput,
 ): Promise<SubmitResponse> {
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);
   const round = roundNumber(resolved.state);
 
@@ -39,7 +40,7 @@ export async function addWorkshopContact(
     return { ok: false, error: "Round 1 is your own team's seats only." };
   }
 
-  const blocked = await getBlockedNames();
+  const blocked = await getBlockedNames(await getRequestChapterId());
   const result = await submitContact(session.id, round, input, blocked);
 
   if (!result.ok) return { ok: false, error: result.error };
@@ -66,7 +67,7 @@ export async function joinWorkshopSession(
   name: string,
   team: string,
 ): Promise<{ ok: boolean; error?: string }> {
-  const roster = await getWorkshopRoster();
+  const roster = await getWorkshopRoster(await getRequestChapterId());
   const key = normaliseText(name);
   const match =
     roster.find((member) => normaliseText(member.name) === key) ??
@@ -76,7 +77,7 @@ export async function joinWorkshopSession(
     return { ok: false, error: "Pick your name from the list." };
   }
 
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   return joinWorkshop(session.id, match.name, team);
 }
 
@@ -93,7 +94,7 @@ export async function leaveWorkshopSession(
 ): Promise<{ ok: boolean }> {
   const trimmed = name.trim();
   if (!trimmed) return { ok: true };
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   await leaveWorkshop(session.id, trimmed);
   return { ok: true };
 }
@@ -132,7 +133,7 @@ export async function joinWorkshopAsGuest(
     return { ok: false, error: "Please add your company." };
   }
 
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   // Company rides along in the display name: the lobby and the export both
   // want it, and it saves a column that only visitors would ever fill in.
   return joinWorkshop(session.id, `${cleanName} (${cleanCompany})`, team);

@@ -1,3 +1,4 @@
+import { getRequestChapterId } from "@/lib/chapter-request";
 import { NextResponse } from "next/server";
 import { MILESTONE_EVERY } from "@/lib/workshop/config";
 import { getBoardSnapshot } from "@/lib/workshop/contacts";
@@ -19,7 +20,7 @@ export const dynamic = "force-dynamic";
  * needs reconnect logic nobody tests until it fails at 06:50.
  */
 export async function GET() {
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
 

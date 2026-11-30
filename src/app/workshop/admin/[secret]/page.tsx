@@ -1,3 +1,4 @@
+import { getRequestChapterId } from "@/lib/chapter-request";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { AdminPanel } from "@/components/workshop/admin-panel";
@@ -43,7 +44,7 @@ export default async function WorkshopAdminPage({
   const tab: AdminTabId = query.tab === "sessions" ? "sessions" : "live";
 
   if (tab === "sessions") {
-    const sessions = await listWorkshopSessions();
+    const sessions = await listWorkshopSessions(await getRequestChapterId());
     return (
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
         <p className="marketing-eyebrow">BNI Dabbers · Growth Workshop</p>
@@ -56,7 +57,7 @@ export default async function WorkshopAdminPage({
     );
   }
 
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
   const board = await getBoardSnapshot(session.id);

@@ -1,0 +1,11 @@
+-- A workshop admin secret per chapter.
+--
+-- Until now there was one WORKSHOP_ADMIN_SECRET in the environment, and it
+-- drove every chapter's board, exported every chapter's contacts and reached
+-- a delete that spanned every chapter. One value, no identity, no way to take
+-- it back from one chapter without taking it from all of them.
+--
+-- Only the sha256 is stored, never the secret: it travels in a URL path and
+-- gets pasted into messages, so the database should not be a second place it
+-- can leak from. Same reasoning as the reminder tokens.
+ALTER TABLE "chapters" ADD COLUMN IF NOT EXISTS "workshop_admin_secret_hash" text;

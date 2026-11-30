@@ -1,3 +1,4 @@
+import { getRequestChapterId } from "@/lib/chapter-request";
 import { Board } from "@/components/workshop/board";
 import { getWorkshopJoinUrl, getWorkshopPortalUrl } from "@/lib/workshop";
 import { isValidAdminSecret } from "@/lib/workshop/admin";
@@ -27,7 +28,7 @@ export default async function WorkshopBoardPage({
   const key = typeof query.key === "string" ? query.key : "";
   const controlSecret = isValidAdminSecret(key) ? key : null;
 
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
 

@@ -37,12 +37,17 @@ const SPEC_ROSTER = [
 ];
 
 /** Current members, from the live roster where available, else the spec list. */
-export async function getBlockedNames(): Promise<string[]> {
+export async function getBlockedNames(chapterId: string): Promise<string[]> {
   try {
     const rows = await db
       .select({ first: members.firstName, last: members.lastName })
       .from(members)
-      .where(eq(members.status, "active"));
+      .where(
+        and(
+          eq(members.chapterId, chapterId),
+          eq(members.status, "active"),
+        ),
+      );
     const live = rows.map((r) => `${r.first} ${r.last}`);
     return [...new Set([...live, ...SPEC_ROSTER])];
   } catch {

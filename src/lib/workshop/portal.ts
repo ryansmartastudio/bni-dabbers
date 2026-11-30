@@ -27,11 +27,15 @@ import { memberKey } from "@/lib/workshop/roster";
  * live one is empty, and members would open the portal to a blank list with
  * the names they are meant to be inviting nowhere to be seen.
  */
-export async function getPortalSessionId(liveSessionId: string): Promise<string> {
+export async function getPortalSessionId(
+  chapterId: string,
+  liveSessionId: string,
+): Promise<string> {
   const [row] = await db
     .select({ id: workshopSessions.id })
     .from(workshopSessions)
     .innerJoin(workshopContacts, eq(workshopContacts.sessionId, workshopSessions.id))
+    .where(eq(workshopSessions.chapterId, chapterId))
     .groupBy(workshopSessions.id, workshopSessions.createdAt)
     .orderBy(desc(workshopSessions.createdAt))
     .limit(1);
@@ -49,6 +53,7 @@ export async function getPortalSessionId(liveSessionId: string): Promise<string>
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function resolvePortalSessionId(
+  chapterId: string,
   liveSessionId: string,
   requested: string | null,
 ): Promise<string> {
@@ -56,14 +61,21 @@ export async function resolvePortalSessionId(
   // raises on anything that isn't one, and a link mangled on its way through
   // WhatsApp would take the whole portal down rather than falling back.
   if (requested && UUID.test(requested)) {
+    // Scoped to the chapter, so pasting another chapter's session id into
+    // the URL falls back to this chapter's own rather than opening theirs.
     const [row] = await db
       .select({ id: workshopSessions.id })
       .from(workshopSessions)
-      .where(eq(workshopSessions.id, requested))
+      .where(
+        and(
+          eq(workshopSessions.id, requested),
+          eq(workshopSessions.chapterId, chapterId),
+        ),
+      )
       .limit(1);
     if (row) return row.id;
   }
-  return getPortalSessionId(liveSessionId);
+  return getPortalSessionId(chapterId, liveSessionId);
 }
 
 export async function getSessionPassword(sessionId: string): Promise<string | null> {
@@ -90,7 +102,9 @@ export type PortalSessionSummary = {
  * Only runs with contacts: an empty session is a portal with nothing in it,
  * and offering it in the switcher would only look broken.
  */
-export async function listPortalSessions(): Promise<PortalSessionSummary[]> {
+export async function listPortalSessions(
+  chapterId: string,
+): Promise<PortalSessionSummary[]> {
   const rows = await db
     .select({
       id: workshopSessions.id,
@@ -102,6 +116,7 @@ export async function listPortalSessions(): Promise<PortalSessionSummary[]> {
     })
     .from(workshopSessions)
     .innerJoin(workshopContacts, eq(workshopContacts.sessionId, workshopSessions.id))
+    .where(eq(workshopSessions.chapterId, chapterId))
     .groupBy(workshopSessions.id, workshopSessions.createdAt, workshopSessions.isLive)
     .orderBy(desc(workshopSessions.createdAt));
 

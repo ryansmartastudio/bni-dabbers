@@ -57,6 +57,9 @@ export const chapters = pgTable("chapters", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
+  // workshopAdminSecretHash is declared here only once 0022 has run against
+  // production: Drizzle names every column explicitly, so declaring it early
+  // breaks every read of this table.
 });
 
 export const members = pgTable("members", {

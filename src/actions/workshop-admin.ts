@@ -1,6 +1,7 @@
 "use server";
 
-import { count, eq } from "drizzle-orm";
+import { getRequestChapterId } from "@/lib/chapter-request";
+import { and, count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { workshopContacts, workshopParticipants, workshopSessions } from "@/db/schema";
@@ -11,7 +12,7 @@ import { getLiveSession, resolveState, type WorkshopState } from "@/lib/workshop
 type Result = { ok: boolean; error?: string };
 
 async function bump(sessionId: string, patch: Record<string, unknown>) {
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   await db
     .update(workshopSessions)
     .set({ ...patch, version: session.version + 1, updatedAt: new Date() })
@@ -25,7 +26,7 @@ export async function setWorkshopState(
   next: WorkshopState,
 ): Promise<Result> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
 
   const patch: Record<string, unknown> = { state: next };
   // Starting a round stamps the server clock; every client derives its
@@ -40,7 +41,7 @@ export async function setWorkshopState(
 /** Ends whichever round is running, without waiting for the buzzer. */
 export async function endRoundEarly(secret: string): Promise<Result> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);
 
   if (resolved.state === "round1") {
@@ -59,7 +60,7 @@ export async function updateWorkshopConstants(
   constants: Partial<WorkshopConstants>,
 ): Promise<Result> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   await bump(session.id, { constants });
   return { ok: true };
 }
@@ -70,7 +71,7 @@ export async function updateRoundLengths(
   round2Seconds: number,
 ): Promise<Result> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const clamp = (n: number, fallback: number) =>
     Number.isFinite(n) && n >= 15 && n <= 3600 ? Math.round(n) : fallback;
 
@@ -120,7 +121,7 @@ async function handOverToFreshSession(session: {
 
 export async function resetWorkshop(secret: string): Promise<Result> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   await handOverToFreshSession(session);
 
   revalidatePath("/workshop/board");
@@ -135,9 +136,14 @@ export async function resetWorkshop(secret: string): Promise<Result> {
  */
 export async function deleteAllWorkshopData(secret: string): Promise<Result> {
   requireAdminSecret(secret);
-  await db.delete(workshopContacts);
-  await db.delete(workshopParticipants);
-  await db.delete(workshopSessions);
+  // Scoped to this chapter. It used to be three unqualified deletes, so one
+  // chapter's admin pressing "delete all data" wiped every chapter's workshop
+  // history. Contacts and participants go through the cascade on their
+  // session, which is how they were always meant to be reached.
+  const chapterId = await getRequestChapterId();
+  await db
+    .delete(workshopSessions)
+    .where(eq(workshopSessions.chapterId, chapterId));
   revalidatePath("/workshop/board");
   revalidatePath("/workshop");
   return { ok: true };
@@ -168,7 +174,7 @@ export async function simulateWorkshopContact(
   index: number,
 ): Promise<Result> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);
   const round = resolved.state === "round1" ? 1 : resolved.state === "round2" ? 2 : null;
   if (!round) return { ok: false, error: "Start a round first." };
@@ -221,7 +227,7 @@ export async function endWorkshopSession(
   secret: string,
 ): Promise<Result & { contacts?: number }> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
 
   const [row] = await db
     .select({ total: count() })
@@ -243,7 +249,7 @@ export async function setPortalPassword(
   password: string,
 ): Promise<Result> {
   requireAdminSecret(secret);
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const cleaned = password.trim().slice(0, 64);
 
   if (cleaned !== "" && cleaned.length < 4) {
@@ -271,14 +277,22 @@ export async function deleteWorkshopSession(
   requireAdminSecret(secret);
   if (!UUID.test(sessionId)) return { ok: false, error: "That isn't a session id." };
 
+  // Looked up within the chapter, so another chapter's session id is "not
+  // found" rather than deleted.
+  const chapterId = await getRequestChapterId();
   const [row] = await db
     .select({ id: workshopSessions.id })
     .from(workshopSessions)
-    .where(eq(workshopSessions.id, sessionId))
+    .where(
+      and(
+        eq(workshopSessions.id, sessionId),
+        eq(workshopSessions.chapterId, chapterId),
+      ),
+    )
     .limit(1);
   if (!row) return { ok: false, error: "That session has already gone." };
 
-  const live = await getLiveSession();
+  const live = await getLiveSession(chapterId);
   if (sessionId === live.id) {
     // Ending a session leaves it holding the live slot on purpose: the board
     // has to stay on the final scores while the room is still looking at it.
@@ -294,7 +308,14 @@ export async function deleteWorkshopSession(
     await handOverToFreshSession(live);
   }
 
-  await db.delete(workshopSessions).where(eq(workshopSessions.id, sessionId));
+  await db
+    .delete(workshopSessions)
+    .where(
+      and(
+        eq(workshopSessions.id, sessionId),
+        eq(workshopSessions.chapterId, chapterId),
+      ),
+    );
   revalidatePath("/workshop/admin/[secret]", "page");
   revalidatePath("/workshop/board");
   revalidatePath("/workshop");

@@ -1,6 +1,5 @@
-import { count, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { getDefaultChapterId } from "@/lib/chapters";
 import {
   workshopContacts,
   workshopParticipants,
@@ -33,11 +32,28 @@ export function roundNumber(state: WorkshopState): 1 | 2 | null {
   return null;
 }
 
-async function newestLiveSession(): Promise<WorkshopSession | undefined> {
+/**
+ * This chapter's live session.
+ *
+ * The chapter filter is the whole point. Without it this returned whichever
+ * session in the database was newest, so two chapters running a workshop on
+ * the same Thursday would have had every phone, the board, the admin panel
+ * and the portal land on one of them -- the unique index has been per chapter
+ * since 0017 and happily allows two live rows, and every reader then picked
+ * one.
+ */
+async function newestLiveSession(
+  chapterId: string,
+): Promise<WorkshopSession | undefined> {
   const [row] = await db
     .select()
     .from(workshopSessions)
-    .where(eq(workshopSessions.isLive, true))
+    .where(
+      and(
+        eq(workshopSessions.chapterId, chapterId),
+        eq(workshopSessions.isLive, true),
+      ),
+    )
     .orderBy(desc(workshopSessions.createdAt))
     .limit(1);
   return row;
@@ -52,15 +68,14 @@ async function newestLiveSession(): Promise<WorkshopSession | undefined> {
  * back the session that won.
  */
 export async function getLiveSession(
-  chapterId?: string,
+  chapterId: string,
 ): Promise<WorkshopSession> {
-  const chapter = chapterId ?? (await getDefaultChapterId());
-  const existing = await newestLiveSession();
+  const existing = await newestLiveSession(chapterId);
   if (existing) return existing;
 
   try {
     await db.insert(workshopSessions).values({
-      chapterId: chapter,
+      chapterId,
       round1Seconds: ROUND_DURATIONS.round1,
       round2Seconds: ROUND_DURATIONS.round2,
     });
@@ -68,7 +83,7 @@ export async function getLiveSession(
     // Someone else won the race; the unique index on is_live rejected ours.
   }
 
-  const settled = await newestLiveSession();
+  const settled = await newestLiveSession(chapterId);
   if (!settled) throw new Error("Could not create a workshop session.");
   return settled;
 }
@@ -160,7 +175,9 @@ export type ArchivedSession = {
  * workshop again without losing the last set of names before the export is
  * taken.
  */
-export async function listWorkshopSessions(): Promise<ArchivedSession[]> {
+export async function listWorkshopSessions(
+  chapterId: string,
+): Promise<ArchivedSession[]> {
   const rows = await db
     .select({
       id: workshopSessions.id,
@@ -170,6 +187,7 @@ export async function listWorkshopSessions(): Promise<ArchivedSession[]> {
       isLive: workshopSessions.isLive,
     })
     .from(workshopSessions)
+    .where(eq(workshopSessions.chapterId, chapterId))
     .orderBy(desc(workshopSessions.createdAt));
 
   if (rows.length === 0) return [];

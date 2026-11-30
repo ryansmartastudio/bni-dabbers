@@ -1,3 +1,4 @@
+import { getRequestChapterId } from "@/lib/chapter-request";
 import { MemberApp } from "@/components/workshop/member-app";
 import { getBoardSnapshot } from "@/lib/workshop/contacts";
 import { getWorkshopRoster } from "@/lib/workshop/roster";
@@ -11,12 +12,12 @@ export const metadata = {
 };
 
 export default async function WorkshopMemberPage() {
-  const session = await getLiveSession();
+  const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
   const [board, roster] = await Promise.all([
     getBoardSnapshot(session.id),
-    getWorkshopRoster(),
+    getWorkshopRoster(await getRequestChapterId()),
   ]);
 
   const initial: WorkshopSnapshot = {

@@ -1,5 +1,6 @@
 "use server";
 
+import { getRequestChapterId } from "@/lib/chapter-request";
 import { getLiveSession } from "@/lib/workshop/session";
 import {
   claimContact,
@@ -32,8 +33,13 @@ import { getWorkshopRoster, memberKey, type RosterMember } from "@/lib/workshop/
  * after the password has been changed.
  */
 async function authorise(password: string, requestedSessionId: string | null) {
-  const live = await getLiveSession();
-  const contactsSessionId = await resolvePortalSessionId(live.id, requestedSessionId);
+  const chapterId = await getRequestChapterId();
+  const live = await getLiveSession(chapterId);
+  const contactsSessionId = await resolvePortalSessionId(
+    chapterId,
+    live.id,
+    requestedSessionId,
+  );
 
   let allowed = verifyPortalPassword(live.portalPassword, password);
   if (!allowed && contactsSessionId !== live.id) {
@@ -58,8 +64,13 @@ export async function openPortal(
   password: string,
   requestedSessionId: string | null = null,
 ): Promise<Result<PortalPayload>> {
-  const live = await getLiveSession();
-  const contactsSessionId = await resolvePortalSessionId(live.id, requestedSessionId);
+  const chapterId = await getRequestChapterId();
+  const live = await getLiveSession(chapterId);
+  const contactsSessionId = await resolvePortalSessionId(
+    chapterId,
+    live.id,
+    requestedSessionId,
+  );
 
   const stored =
     contactsSessionId === live.id
@@ -78,8 +89,8 @@ export async function openPortal(
 
   const [contacts, roster, sessions] = await Promise.all([
     listPortalContacts(contactsSessionId),
-    getWorkshopRoster(),
-    listPortalSessions(),
+    getWorkshopRoster(await getRequestChapterId()),
+    listPortalSessions(await getRequestChapterId()),
   ]);
   return {
     ok: true,
@@ -100,8 +111,8 @@ export async function refreshPortal(
     const [contacts, stats, roster, sessions] = await Promise.all([
       listPortalContacts(contactsSessionId),
       getPortalStats(contactsSessionId, memberName),
-      getWorkshopRoster(),
-      listPortalSessions(),
+      getWorkshopRoster(await getRequestChapterId()),
+      listPortalSessions(await getRequestChapterId()),
     ]);
     return {
       ok: true,
@@ -120,7 +131,7 @@ export async function refreshPortal(
 
 /** The member must be on the roster, so the board never shows a typed name. */
 async function requireMember(name: string): Promise<string> {
-  const roster = await getWorkshopRoster();
+  const roster = await getWorkshopRoster(await getRequestChapterId());
   const match = roster.find((m) => memberKey(m.name) === memberKey(name));
   if (!match) throw new Error("NOT_A_MEMBER");
   return match.name;

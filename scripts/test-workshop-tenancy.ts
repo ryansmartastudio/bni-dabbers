@@ -1,0 +1,216 @@
+/**
+ * Two chapters running a workshop at the same time.
+ *
+ * This is the suite that matters most, because every failure in it is a data
+ * leak rather than a bug. Before this work every one of these reads ignored
+ * the chapter: newestLiveSession() took whichever session in the database was
+ * newest, so a second chapter's phones, board, admin panel and portal would
+ * all have landed on the first chapter's session.
+ *
+ * Both chapters are throwaway, and the real chapter's counts are compared
+ * before and after.
+ */
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "../src/db";
+import {
+  chapters,
+  members,
+  workshopContacts,
+  workshopSessions,
+} from "../src/db/schema";
+import { getChapterBySlug } from "../src/lib/chapters";
+import { SITE_CHAPTER_SLUG } from "../src/lib/chapter-host";
+import { getBlockedNames } from "../src/lib/workshop/contacts";
+import {
+  getLiveSession,
+  listWorkshopSessions,
+} from "../src/lib/workshop/session";
+import {
+  getPortalSessionId,
+  listPortalSessions,
+  resolvePortalSessionId,
+} from "../src/lib/workshop/portal";
+import { createChapterSettings } from "../src/lib/settings";
+
+let pass = 0, fail = 0;
+function check(label: string, ok: boolean, detail = "") {
+  if (ok) { pass++; console.log(`  PASS  ${label}`); }
+  else { fail++; console.log(`  FAIL  ${label} ${detail}`); }
+}
+
+type Row = Record<string, unknown>;
+async function realCounts(): Promise<string> {
+  const result = await db.execute(sql`
+    select (select count(*)::int from chapters) c,
+           (select count(*)::int from members) m,
+           (select count(*)::int from workshop_sessions) s,
+           (select count(*)::int from workshop_contacts) wc
+  `);
+  const rows = (Array.isArray(result) ? result : (result as { rows: Row[] }).rows) as Row[];
+  return JSON.stringify(rows[0]);
+}
+
+async function main() {
+  const before = await realCounts();
+  console.log(`BEFORE ${before}\n`);
+
+  const stamp = Date.now();
+  const made: string[] = [];
+
+  async function makeChapter(label: string) {
+    const slug = `zz-tenancy-${label}-${stamp}`;
+    const [chapter] = await db
+      .insert(chapters)
+      .values({ name: `Throwaway ${label}`, slug })
+      .returning();
+    const id = chapter!.id;
+    made.push(id);
+
+    await createChapterSettings(id, {
+      chapterName: `Throwaway ${label}`,
+      venueName: `${label} Hall`,
+      venueAddress: "Nowhere",
+      meetingDay: "Tuesday",
+      meetingStart: "07:00",
+      meetingEnd: "08:30",
+    });
+
+    await db.insert(members).values({
+      chapterId: id,
+      firstName: label,
+      lastName: "Tester",
+      company: "Test Co",
+      bniSeat: "Tester",
+      phone: "00000 000000",
+      email: `zz-tenancy-${label}-${stamp}@example.test`,
+      status: "active",
+      slug: `zz-tenancy-${label}-${stamp}`,
+    });
+
+    return id;
+  }
+
+  try {
+    const alpha = await makeChapter("alpha");
+    const bravo = await makeChapter("bravo");
+
+    console.log("Each chapter gets its own live session");
+    // Created in this order deliberately: bravo's is the newest in the whole
+    // database, which is exactly what the old unscoped read returned.
+    const liveAlpha = await getLiveSession(alpha);
+    const liveBravo = await getLiveSession(bravo);
+
+    check("they are two different sessions", liveAlpha.id !== liveBravo.id);
+    check("alpha's belongs to alpha", liveAlpha.chapterId === alpha);
+    check("bravo's belongs to bravo", liveBravo.chapterId === bravo);
+    // The one that would have failed before: asking again for alpha must not
+    // hand back the newer chapter's session.
+    check("asking for alpha again still gets alpha's, not the newest",
+      (await getLiveSession(alpha)).id === liveAlpha.id);
+    check("and asking twice does not create a second",
+      (await getLiveSession(alpha)).id === liveAlpha.id);
+
+    const realChapter = await getChapterBySlug(SITE_CHAPTER_SLUG);
+    check("the real chapter's live session is neither of them",
+      realChapter
+        ? ![liveAlpha.id, liveBravo.id].includes(
+            (await getLiveSession(realChapter.id)).id,
+          )
+        : false);
+
+    console.log("\nNames added to one do not appear in the other");
+    await db.insert(workshopContacts).values({
+      sessionId: liveAlpha.id,
+      contactName: "Alpha Visitor",
+      nameKey: "alpha visitor",
+      company: "Alpha Co",
+      companyKey: "alpha co",
+      category: "Builder",
+      seat: "Builder",
+      seatTeam: "pt",
+      round: 1,
+      seatIndex: 0,
+      submitterName: "alpha Tester",
+      submitterKey: "alpha tester",
+      submitterTeam: "pt",
+      points: 1,
+    });
+
+    const alphaSessions = await listWorkshopSessions(alpha);
+    const bravoSessions = await listWorkshopSessions(bravo);
+    check("alpha lists only its own runs",
+      alphaSessions.every((s) => s.id === liveAlpha.id), `${alphaSessions.length}`);
+    check("bravo cannot see alpha's run",
+      !bravoSessions.some((s) => s.id === liveAlpha.id));
+
+    console.log("\nThe portal switcher");
+    const alphaPortal = await listPortalSessions(alpha);
+    const bravoPortal = await listPortalSessions(bravo);
+    check("alpha's switcher offers alpha's run", alphaPortal.some((s) => s.id === liveAlpha.id));
+    check("bravo's switcher is empty, since it has no names yet",
+      bravoPortal.length === 0, `${bravoPortal.length}`);
+    check("and never offers alpha's", !bravoPortal.some((s) => s.id === liveAlpha.id));
+
+    console.log("\nPasting another chapter's session id into the URL");
+    // These links get shared in WhatsApp groups. An id from another chapter
+    // must fall back to this chapter's own run, not open theirs.
+    const resolved = await resolvePortalSessionId(bravo, liveBravo.id, liveAlpha.id);
+    check("it does not open the other chapter's run", resolved !== liveAlpha.id, resolved);
+    check("it falls back to this chapter's own", resolved === liveBravo.id);
+    check("a chapter's own id still resolves",
+      (await resolvePortalSessionId(alpha, liveAlpha.id, liveAlpha.id)) === liveAlpha.id);
+    check("the default is this chapter's newest with names in it",
+      (await getPortalSessionId(alpha, liveAlpha.id)) === liveAlpha.id);
+
+    console.log("\nMembers");
+    const alphaBlocked = await getBlockedNames(alpha);
+    check("alpha's member is blocked from being added as a visitor",
+      alphaBlocked.includes("alpha Tester"));
+    check("bravo's member is not in alpha's list",
+      !alphaBlocked.includes("bravo Tester"));
+
+    console.log("\nDeleting one chapter's workshop leaves the other alone");
+    await db
+      .delete(workshopSessions)
+      .where(eq(workshopSessions.chapterId, alpha));
+    check("alpha's sessions are gone",
+      (await listWorkshopSessions(alpha)).length === 0);
+    check("bravo's survive", (await listWorkshopSessions(bravo)).length === 1);
+    const [{ n: contactsLeft } = { n: -1 }] = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(workshopContacts)
+      .where(eq(workshopContacts.sessionId, liveAlpha.id))) as { n: number }[];
+    check("and alpha's names went with its session through the cascade",
+      contactsLeft === 0, String(contactsLeft));
+  } finally {
+    for (const id of made) {
+      await db.delete(chapters).where(eq(chapters.id, id));
+    }
+    console.log("\nThrowaway chapters deleted.");
+  }
+
+  const after = await realCounts();
+  console.log(`AFTER  ${after}`);
+  check("the real chapter is untouched", before === after, `${before} -> ${after}`);
+
+  // Belt and braces: the real chapter still has exactly one live session.
+  const real = await getChapterBySlug(SITE_CHAPTER_SLUG);
+  const [{ n: liveRows } = { n: -1 }] = (await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(workshopSessions)
+    .where(
+      and(
+        eq(workshopSessions.chapterId, real!.id),
+        eq(workshopSessions.isLive, true),
+      ),
+    )) as { n: number }[];
+  check("and still has exactly one live session", liveRows === 1, String(liveRows));
+
+  console.log(`\n${pass} passed, ${fail} failed`);
+  if (fail > 0) process.exit(1);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
