@@ -24,7 +24,7 @@ import {
 } from "@/lib/member-invites";
 import { getMemberById, getMemberDisplayName, getMemberProfilePath } from "@/lib/members";
 import { resolveProfileVisibility } from "@/lib/profile-visibility";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor } from "@/lib/settings";
 import {
   memberSelfSchema,
   profileVisibilitySchema,
@@ -73,7 +73,7 @@ async function sendMemberInviteEmail(
   inviteUrl: string,
   email: string,
 ) {
-  const settings = await getChapterSettings();
+  const settings = await getChapterSettingsFor(member.chapterId);
   const { subject, html, text } = buildMemberInviteEmail({
     member,
     settings,

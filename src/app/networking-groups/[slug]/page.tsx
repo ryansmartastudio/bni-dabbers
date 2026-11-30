@@ -5,13 +5,13 @@ import { DatabaseSetupError } from "@/components/setup/database-error";
 import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 import { applyChapterTokensToPage } from "@/lib/chapter-tokens";
 import { buildPageMetadata } from "@/lib/marketing/metadata";
-import { getActiveMembers } from "@/lib/members";
+import { getSiteActiveMembers } from "@/lib/members";
 import {
   getPagePublicPath,
   getPublishedPageBySlug,
   listPublishedLocationPages,
 } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const revalidate = 3600;
 
@@ -38,7 +38,7 @@ export async function generateMetadata({
     return { title: "Page not found" };
   }
 
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   const hydratedPage = applyChapterTokensToPage(page, settings);
   return buildPageMetadata(hydratedPage, getPagePublicPath(hydratedPage));
 }
@@ -53,8 +53,8 @@ export default async function LocationLandingPage({ params }: LocationPageProps)
 
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, members, locationPages] = await Promise.all([
-      getChapterSettings(),
-      getActiveMembers(),
+      getSiteChapterSettings(),
+      getSiteActiveMembers(),
       listPublishedLocationPages(),
     ]);
 

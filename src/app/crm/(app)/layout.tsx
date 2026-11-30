@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CrmSidebar } from "@/components/crm/crm-sidebar";
 import { countPipeline } from "@/lib/crm/visitors";
 import { requireChapterMember } from "@/lib/member-access";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
   const { member, role } = await requireChapterMember();
   const [counts, settings] = await Promise.all([
     countPipeline(member.chapterId, member.id),
-    getChapterSettings(),
+    getChapterSettingsFor(member.chapterId),
   ]);
 
   return (

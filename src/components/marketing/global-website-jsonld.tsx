@@ -1,12 +1,12 @@
 import { JsonLd } from "@/components/marketing/json-ld";
 import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { absoluteUrl } from "@/lib/site-url";
 
 const FALLBACK_CHAPTER_NAME = "BNI Dabbers";
 
 export async function GlobalWebsiteJsonLd() {
-  const result = await loadWithDatabaseSetupFallback(getChapterSettings);
+  const result = await loadWithDatabaseSetupFallback(getSiteChapterSettings);
   const chapterName = result.ok ? result.data.chapterName : FALLBACK_CHAPTER_NAME;
   const siteUrl = absoluteUrl("/");
 

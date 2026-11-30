@@ -5,7 +5,6 @@
 import { eq, sql } from "drizzle-orm";
 import { db } from "../src/db";
 import { chapters, workshopContacts, workshopSessions } from "../src/db/schema";
-import { getDefaultChapterId } from "../src/lib/chapters";
 import { updateContact } from "../src/lib/workshop/portal";
 import { memberKey } from "../src/lib/workshop/roster";
 

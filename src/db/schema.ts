@@ -110,6 +110,12 @@ export const members = pgTable("members", {
 
 export const chapterSettings = pgTable("chapter_settings", {
   id: uuid("id").defaultRandom().primaryKey(),
+  // One row per chapter, enforced by the unique index below. Before 0021
+  // there was no chapter here at all: a single global row, read by an
+  // unfiltered findFirst(), holding one chapter's venue and meeting times.
+  chapterId: uuid("chapter_id")
+    .notNull()
+    .references(() => chapters.id, { onDelete: "cascade" }),
   chapterName: text("chapter_name").default("BNI Dabbers").notNull(),
   websiteUrl: text("website_url")
     .default("www.bni-ce.co.uk/cheshire-east-dabbers")
@@ -152,7 +158,9 @@ export const chapterSettings = pgTable("chapter_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
-});
+}, (table) => [
+  uniqueIndex("chapter_settings_chapter_idx").on(table.chapterId),
+]);
 
 export const memberInvites = pgTable("member_invites", {
   id: uuid("id").defaultRandom().primaryKey(),

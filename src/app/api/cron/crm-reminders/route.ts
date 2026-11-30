@@ -10,7 +10,7 @@ import {
 } from "@/lib/crm/reminders";
 import { getCrmUrl } from "@/lib/crm-host";
 import { isAuthorisedCron } from "@/lib/cron-auth";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor, type ChapterSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +71,19 @@ export async function GET(request: Request) {
     });
   }
 
-  const settings = await getChapterSettings();
+  // Settings are per chapter now, so they cannot be read once for the whole
+  // run: every chapter's nudge would have named Dabbers' venue and meeting
+  // time. Cached per chapter so a run still makes one read each rather than
+  // one per reminder.
+  const settingsByChapter = new Map<string, ChapterSettings>();
+  const settingsFor = async (chapterId: string) => {
+    const cached = settingsByChapter.get(chapterId);
+    if (cached) return cached;
+    const fresh = await getChapterSettingsFor(chapterId);
+    settingsByChapter.set(chapterId, fresh);
+    return fresh;
+  };
+
   const sent: string[] = [];
   const failed: { visitor: string; error: string }[] = [];
 
@@ -81,7 +93,7 @@ export async function GET(request: Request) {
       // a row that looks unsent, and only stamped rows count towards the cap.
       const { reminderId, token } = await recordReminder(item, now);
       const email = buildCrmReminderEmail({
-        settings,
+        settings: await settingsFor(item.chapterId),
         memberFirstName: item.memberFirstName,
         visitorName: item.visitorName,
         visitorCompany: item.visitorCompany,

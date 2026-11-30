@@ -1,16 +1,20 @@
 "use server";
 
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { chapterSettings } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterId } from "@/lib/chapters";
+import {
+  getSiteChapterSettings,
+  updateChapterSettings,
+  type ChapterSettingsPatch,
+} from "@/lib/settings";
 import { DEFAULT_TYFCB_SOURCE_URL } from "@/lib/tyfcb";
 import { syncTyfcbFromBni } from "@/lib/tyfcb-sync";
 
 export async function refreshTyfcbFromBni(options?: { force?: boolean }) {
   await requireAdmin();
-  return syncTyfcbFromBni({ force: options?.force ?? true });
+  return syncTyfcbFromBni(await getSiteChapterId(), {
+    force: options?.force ?? true,
+  });
 }
 
 export async function saveTyfcbSettings(values: {
@@ -19,10 +23,10 @@ export async function saveTyfcbSettings(values: {
   tyfcbAmountManual?: string;
 }) {
   await requireAdmin();
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   const now = new Date();
 
-  const patch: Partial<typeof chapterSettings.$inferInsert> = {
+  const patch: ChapterSettingsPatch = {
     tyfcbEnabled: values.tyfcbEnabled,
     tyfcbSourceUrl: values.tyfcbSourceUrl.trim() || DEFAULT_TYFCB_SOURCE_URL,
     tyfcbCheckedAt: now,
@@ -38,7 +42,7 @@ export async function saveTyfcbSettings(values: {
     patch.tyfcbUpdatedAt = now;
   }
 
-  await db.update(chapterSettings).set(patch).where(eq(chapterSettings.id, settings.id));
+  await updateChapterSettings(settings.chapterId, patch);
 
   const { revalidatePath } = await import("next/cache");
   const { revalidateAiDiscovery } = await import("@/lib/ai/revalidate-discovery");

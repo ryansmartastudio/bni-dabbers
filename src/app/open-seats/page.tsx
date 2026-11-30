@@ -7,7 +7,7 @@ import { DatabaseSetupError } from "@/components/setup/database-error";
 import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 import { buildStaticPageMetadata } from "@/lib/marketing/static-metadata";
 import { getOpenSeatLabels } from "@/lib/trades";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const revalidate = 3600;
 
@@ -20,7 +20,7 @@ export const metadata: Metadata = buildStaticPageMetadata(
 export default async function OpenSeatsPage() {
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, openSeats] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       getOpenSeatLabels(),
     ]);
     return { settings, openSeats };

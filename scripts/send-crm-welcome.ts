@@ -25,7 +25,7 @@ import {
   getResendReplyTo,
   sendEmail,
 } from "../src/lib/email/resend";
-import { getChapterSettings } from "../src/lib/settings";
+import { getChapterSettingsFor } from "../src/lib/settings";
 
 const argv = process.argv.slice(2);
 const has = (flag: string) => argv.includes(flag);
@@ -48,7 +48,7 @@ async function main() {
   }
 
   const chapterId = await getDefaultChapterId();
-  const settings = await getChapterSettings();
+  const settings = await getChapterSettingsFor(chapterId);
 
   // The figures quoted in the email, read now so they are true when it lands.
   const [counts] = await db

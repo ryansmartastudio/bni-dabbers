@@ -1,10 +1,10 @@
 import { requireAuth } from "@/lib/auth";
 import { ExportButtons } from "@/components/exports/export-buttons";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export default async function ExportsPage() {
   const { role } = await requireAuth();
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   const meetingSheetFilename = `${settings.chapterName.replace(/\s+/g, "-")}-meeting-sheet.pdf`;
   const isAdmin = role === "admin";
 

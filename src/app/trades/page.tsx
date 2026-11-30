@@ -11,7 +11,7 @@ import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 import { buildStaticPageMetadata } from "@/lib/marketing/static-metadata";
 import { absoluteUrl } from "@/lib/site-url";
 import { getTradeGroups } from "@/lib/trades";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const revalidate = 3600;
 
@@ -24,7 +24,7 @@ export const metadata: Metadata = buildStaticPageMetadata(
 export default async function TradesHubPage() {
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, groups] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       getTradeGroups(),
     ]);
     return { settings, groups };

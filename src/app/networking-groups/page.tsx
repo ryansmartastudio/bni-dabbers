@@ -7,7 +7,7 @@ import { DatabaseSetupError } from "@/components/setup/database-error";
 import { applyChapterTokensToPage } from "@/lib/chapter-tokens";
 import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 import { listPublishedLocationPages } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { buildStaticPageMetadata } from "@/lib/marketing/static-metadata";
 
 export const revalidate = 3600;
@@ -22,7 +22,7 @@ export default async function NetworkingGroupsHubPage() {
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [locationPages, settings] = await Promise.all([
       listPublishedLocationPages(),
-      getChapterSettings(),
+      getSiteChapterSettings(),
     ]);
     return { locationPages, settings };
   });

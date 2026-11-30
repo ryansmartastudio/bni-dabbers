@@ -1,13 +1,13 @@
 import { Footer } from "@/components/marketing/footer";
 import { applyChapterTokensToPage } from "@/lib/chapter-tokens";
 import { listPublishedLocationPages } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 
 export async function SiteFooter() {
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, locationPages] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       listPublishedLocationPages(),
     ]);
     return { settings, locationPages };

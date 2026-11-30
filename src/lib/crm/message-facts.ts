@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { members } from "@/db/schema";
 import { formatMeetingDateForMessage } from "@/lib/meeting-date";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor } from "@/lib/settings";
 import { formatTyfcbHeadline, isTyfcbDisplayEnabled } from "@/lib/tyfcb";
 import {
   OUTREACH_GROUP_NAME,
@@ -26,7 +26,7 @@ export async function getChapterMessageFacts(
   now = new Date(),
 ): Promise<ChapterMessageFacts> {
   const [settings, seats] = await Promise.all([
-    getChapterSettings(),
+    getChapterSettingsFor(chapterId),
     activeSeats(chapterId),
   ]);
 

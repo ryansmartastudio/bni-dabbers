@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { db } from "../src/db";
 import { chapters, chapterSettings, charityLinks, members } from "../src/db/schema";
 import { DEFAULT_CHAPTER_SLUG } from "../src/lib/chapters";
@@ -13,9 +14,15 @@ async function seed() {
         .returning();
   const chapterId = chapter!.id;
 
-  const existingSettings = await db.query.chapterSettings.findFirst();
+  // Scoped to the chapter it just made, not "is there any settings row at
+  // all" -- that older check would skip a second chapter's settings entirely
+  // because the first chapter's row already existed.
+  const existingSettings = await db.query.chapterSettings.findFirst({
+    where: eq(chapterSettings.chapterId, chapterId),
+  });
   if (!existingSettings) {
     await db.insert(chapterSettings).values({
+      chapterId,
       charityParagraph:
         "Genie's Wish supports children and young people facing life-threatening conditions. BNI Dabbers is proud to support this chosen charity.",
       charityFootnote:

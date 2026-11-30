@@ -1,5 +1,5 @@
 import type { Member } from "@/db/schema";
-import { getActiveMembers } from "@/lib/members";
+import { getSiteActiveMembers } from "@/lib/members";
 
 export type TradeGroup = {
   slug: string;
@@ -105,7 +105,7 @@ export function isExcludedFromTradeDirectory(seatLabel: string): boolean {
 }
 
 export async function getTradeGroups(): Promise<TradeGroup[]> {
-  const members = await getActiveMembers();
+  const members = await getSiteActiveMembers();
   const map = new Map<string, TradeGroup>();
 
   for (const member of members) {

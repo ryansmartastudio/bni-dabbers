@@ -1,9 +1,9 @@
 import type { MetadataRoute } from "next";
 import { PUBLIC_MARKDOWN_ROUTES, getMarkdownPathForMember, getMarkdownPathForPage } from "@/lib/ai/markdown-paths";
-import { getActiveMembers, getMemberProfilePath } from "@/lib/members";
+import { getSiteActiveMembers, getMemberProfilePath } from "@/lib/members";
 import { getMarkdownPathForHtmlPath } from "@/lib/ai/markdown-paths";
 import { getPagePublicPath, getPublishedHomePage, listPublishedPages } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { getSiteUrl } from "@/lib/site-url";
 import { getTradeGroups } from "@/lib/trades";
 
@@ -13,9 +13,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
   const [pages, members, homePage, settings, tradeGroups] = await Promise.all([
     listPublishedPages(),
-    getActiveMembers(),
+    getSiteActiveMembers(),
     getPublishedHomePage(),
-    getChapterSettings(),
+    getSiteChapterSettings(),
     getTradeGroups(),
   ]);
 

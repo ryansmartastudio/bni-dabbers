@@ -5,19 +5,19 @@ import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 import { applyChapterTokensToPage } from "@/lib/chapter-tokens";
 import { buildFallbackHomePage } from "@/lib/marketing/fallback-home";
 import { buildPageMetadata } from "@/lib/marketing/metadata";
-import { getActiveMembers } from "@/lib/members";
+import { getSiteActiveMembers } from "@/lib/members";
 import {
   getPublishedHomePage,
   listPublishedLocationPages,
 } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const revalidate = 3600;
 
 export async function generateMetadata(): Promise<Metadata> {
   const [homePage, settings] = await Promise.all([
     getPublishedHomePage(),
-    getChapterSettings(),
+    getSiteChapterSettings(),
   ]);
   const page = applyChapterTokensToPage(
     homePage ?? buildFallbackHomePage(),
@@ -29,8 +29,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, members, homePage, locationPages] = await Promise.all([
-      getChapterSettings(),
-      getActiveMembers(),
+      getSiteChapterSettings(),
+      getSiteActiveMembers(),
       getPublishedHomePage(),
       listPublishedLocationPages(),
     ]);

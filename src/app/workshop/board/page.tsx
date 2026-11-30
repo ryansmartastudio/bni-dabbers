@@ -10,7 +10,7 @@ import {
   sessionConstants,
   settleExpiredState,
 } from "@/lib/workshop/session";
-import { getChapterSettings } from "@/lib/workshop/settings";
+import { getChapterBranding } from "@/lib/settings";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function WorkshopBoardPage({
 
   const [board, settings, participants] = await Promise.all([
     getBoardSnapshot(session.id),
-    getChapterSettings(),
+    getChapterBranding(session.chapterId),
     listParticipants(session.id),
   ]);
 

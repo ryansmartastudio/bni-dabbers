@@ -1,22 +1,45 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { members, type Member } from "@/db/schema";
+import { getSiteChapterId } from "@/lib/chapters";
 
 const memberNameOrder = [asc(members.firstName), asc(members.lastName)];
 
-export async function getAllMembers(): Promise<Member[]> {
+/**
+ * A chapter's members.
+ *
+ * The chapter is required. These two used to filter on nothing at all, which
+ * was invisible while there was one chapter and would have put a second
+ * chapter's people into Dabbers' public directory, its sitemap, its Excel
+ * export and its printed booklet. The site's own pages ask for the site's
+ * chapter by name through the wrappers below.
+ */
+export async function getAllMembers(chapterId: string): Promise<Member[]> {
   const rows = await db.query.members.findMany({
+    where: eq(members.chapterId, chapterId),
     orderBy: memberNameOrder,
   });
   return sortMembersWithPinnedLast(rows);
 }
 
-export async function getActiveMembers(): Promise<Member[]> {
+export async function getActiveMembers(chapterId: string): Promise<Member[]> {
   const rows = await db.query.members.findMany({
-    where: eq(members.status, "active"),
+    where: and(
+      eq(members.chapterId, chapterId),
+      eq(members.status, "active"),
+    ),
     orderBy: memberNameOrder,
   });
   return sortMembersWithPinnedLast(rows);
+}
+
+/** The marketing site's own members: the directory, the booklet, the exports. */
+export async function getSiteAllMembers(): Promise<Member[]> {
+  return getAllMembers(await getSiteChapterId());
+}
+
+export async function getSiteActiveMembers(): Promise<Member[]> {
+  return getActiveMembers(await getSiteChapterId());
 }
 
 export async function getMemberById(id: string): Promise<Member | undefined> {

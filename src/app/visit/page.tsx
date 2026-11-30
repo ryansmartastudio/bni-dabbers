@@ -7,7 +7,7 @@ import { DatabaseSetupError } from "@/components/setup/database-error";
 import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 import { formatNextMeetingDate } from "@/lib/meeting-date";
 import { getPublishedPageBySlug } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { buildStaticPageMetadata } from "@/lib/marketing/static-metadata";
 
 export const revalidate = 3600;
@@ -29,7 +29,7 @@ export default async function VisitPage({ searchParams }: VisitPageProps) {
 
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, page] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       pageSlug ? getPublishedPageBySlug(pageSlug) : Promise.resolve(null),
     ]);
     return { settings, page };

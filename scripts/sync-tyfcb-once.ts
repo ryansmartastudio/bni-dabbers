@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "../src/db";
 import { chapterSettings } from "../src/db/schema";
-import { getChapterSettings } from "../src/lib/settings";
+import { getSiteChapterSettings } from "../src/lib/settings";
 import {
   DEFAULT_TYFCB_SOURCE_URL,
   fetchTyfcbFromBni,
@@ -9,7 +9,7 @@ import {
 } from "../src/lib/tyfcb";
 
 async function main() {
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   const sourceUrl = settings.tyfcbSourceUrl ?? DEFAULT_TYFCB_SOURCE_URL;
   const fetched = await fetchTyfcbFromBni(sourceUrl);
   const previous = settings.tyfcbAmount ? Number(settings.tyfcbAmount) : null;

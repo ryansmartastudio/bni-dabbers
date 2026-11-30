@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { ENQUIRY_TO_EMAIL } from "@/lib/constants";
+import { getSiteChapterId } from "@/lib/chapters";
 import { isAuthorisedCron } from "@/lib/cron-auth";
 import { sendEmail } from "@/lib/email/resend";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { isTyfcbStale } from "@/lib/tyfcb";
 import { syncTyfcbFromBni } from "@/lib/tyfcb-sync";
 
@@ -13,7 +14,9 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const result = await syncTyfcbFromBni();
+  // Only this deployment's own chapter syncs from BNI Connect. Other
+  // chapters type their figure in, so there is nothing here to loop over.
+  const result = await syncTyfcbFromBni(await getSiteChapterId());
 
   if (!result.success && ENQUIRY_TO_EMAIL) {
     await sendEmail({
@@ -25,7 +28,7 @@ export async function GET(request: Request) {
     return NextResponse.json(result, { status: 500 });
   }
 
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   if (isTyfcbStale(settings.tyfcbCheckedAt) && ENQUIRY_TO_EMAIL) {
     await sendEmail({
       to: ENQUIRY_TO_EMAIL,

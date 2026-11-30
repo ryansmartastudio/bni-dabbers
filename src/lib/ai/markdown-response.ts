@@ -5,20 +5,20 @@ import { renderNetworkingHubMarkdown } from "@/lib/ai/render-markdown";
 import { renderVisitMarkdown } from "@/lib/ai/render-markdown";
 import { parseMarkdownRoute } from "@/lib/ai/markdown-paths";
 import { buildFallbackHomePage } from "@/lib/marketing/fallback-home";
-import { getActiveMembers, getMemberBySlug } from "@/lib/members";
+import { getSiteActiveMembers, getMemberBySlug } from "@/lib/members";
 import {
   getPublishedHomePage,
   getPublishedPageBySlug,
   listPublishedLocationPages,
   listPublishedPages,
 } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export async function resolveMarkdownDocument(pathSegments: string[] | undefined) {
   const parsed = parseMarkdownRoute(pathSegments);
   if (!parsed) return null;
 
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
 
   switch (parsed.kind) {
     case "home": {
@@ -30,7 +30,7 @@ export async function resolveMarkdownDocument(pathSegments: string[] | undefined
       return renderNetworkingHubMarkdown(settings, locationPages);
     }
     case "directory": {
-      const members = await getActiveMembers();
+      const members = await getSiteActiveMembers();
       return renderDirectoryMarkdown(settings, members);
     }
     case "visit": {
@@ -69,6 +69,6 @@ export async function resolveMarkdownDocument(pathSegments: string[] | undefined
 
 export async function listPublishedMarkdownSlugs() {
   const pages = await listPublishedPages();
-  const members = await getActiveMembers();
+  const members = await getSiteActiveMembers();
   return { pages, members };
 }

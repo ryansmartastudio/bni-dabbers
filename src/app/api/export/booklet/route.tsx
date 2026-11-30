@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { NextResponse } from "next/server";
+import { getSiteChapterId } from "@/lib/chapters";
 import { getBookletData } from "@/lib/settings";
 import { generateQrDataUrl } from "@/lib/qr";
 import "@/pdf/hyphenation";
@@ -14,7 +15,9 @@ export async function GET(request: Request) {
   }
 
   const preview = new URL(request.url).searchParams.get("preview") === "1";
-  const { settings, links, members } = await getBookletData();
+  const { settings, links, members } = await getBookletData(
+    await getSiteChapterId(),
+  );
 
   const [membersWithQr, charityLinksWithQr, feedbackQrDataUrl] =
     await Promise.all([

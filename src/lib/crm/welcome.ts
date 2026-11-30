@@ -4,7 +4,7 @@ import { crmVisitors, members } from "@/db/schema";
 import { getCrmSignUpUrl, getCrmUrl } from "@/lib/crm-host";
 import { buildCrmWelcomeEmail } from "@/lib/email/crm-welcome-email";
 import { sendEmailBatch } from "@/lib/email/resend";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor } from "@/lib/settings";
 import type { CrmResult } from "@/lib/crm/visitors";
 
 /**
@@ -116,7 +116,7 @@ export async function sendWelcomeEmails(
 
   if (rows.length === 0) return { ok: false, error: "Nobody was found." };
 
-  const settings = await getChapterSettings();
+  const settings = await getChapterSettingsFor(chapterId);
   const [counts] = await db
     .select({
       total: sql<number>`count(*)::int`,

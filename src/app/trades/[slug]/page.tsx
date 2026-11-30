@@ -13,7 +13,7 @@ import { loadWithDatabaseSetupFallback } from "@/lib/db-errors";
 import { buildFaqPageJsonLd } from "@/lib/marketing/structured-data";
 import { buildStaticPageMetadata } from "@/lib/marketing/static-metadata";
 import { getTradeCopy, getTradeGroups } from "@/lib/trades";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const revalidate = 3600;
 
@@ -44,7 +44,7 @@ export default async function TradeLandingPage({ params }: TradePageProps) {
 
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, groups] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       getTradeGroups(),
     ]);
     return { settings, groups };

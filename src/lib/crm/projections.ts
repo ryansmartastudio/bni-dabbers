@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { crmVisitors, members } from "@/db/schema";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor } from "@/lib/settings";
 import { getTyfcbAmount, isTyfcbDisplayEnabled } from "@/lib/tyfcb";
 import { DEFAULT_CONSTANTS, type WorkshopConstants } from "@/lib/workshop/config";
 
@@ -28,7 +28,7 @@ export async function getProjectionInputs(
   chapterId: string,
 ): Promise<ProjectionInputs> {
   const [settings, [memberRow], [visitorRow]] = await Promise.all([
-    getChapterSettings(),
+    getChapterSettingsFor(chapterId),
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(members)

@@ -12,7 +12,7 @@ import {
 } from "@/lib/email/member-linked-email";
 import { getCrmUrl } from "@/lib/crm-host";
 import { sendEmail } from "@/lib/email/resend";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor } from "@/lib/settings";
 
 export type MemberLinkDiagnostics = {
   signedInEmails: string[];
@@ -245,7 +245,7 @@ async function notifyMemberLinked(member: Member, userId: string) {
       user.emailAddresses.find((a) => a.id === user.primaryEmailAddressId)
         ?.emailAddress ?? member.email;
 
-    const settings = await getChapterSettings();
+    const settings = await getChapterSettingsFor(member.chapterId);
     const when = new Date();
 
     const toMember = buildMemberLinkedEmail({

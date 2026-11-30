@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { renderLlmsTxt } from "@/lib/ai/llms-txt";
-import { getActiveMembers } from "@/lib/members";
+import { getSiteActiveMembers } from "@/lib/members";
 import { listPublishedLocationPages } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const [settings, locationPages, members] = await Promise.all([
-    getChapterSettings(),
+    getSiteChapterSettings(),
     listPublishedLocationPages(),
-    getActiveMembers(),
+    getSiteActiveMembers(),
   ]);
 
   const body = renderLlmsTxt({

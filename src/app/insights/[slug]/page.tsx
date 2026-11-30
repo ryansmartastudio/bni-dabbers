@@ -10,7 +10,7 @@ import {
   getPublishedPageBySlug,
   listPublishedArticlePages,
 } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const revalidate = 3600;
 
@@ -35,7 +35,7 @@ export async function generateMetadata({
     return { title: "Page not found" };
   }
 
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   const hydratedPage = applyChapterTokensToPage(page, settings);
   return buildPageMetadata(hydratedPage, getPagePublicPath(hydratedPage));
 }
@@ -49,7 +49,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
 
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, articles] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       listPublishedArticlePages(),
     ]);
     return { settings, articles };

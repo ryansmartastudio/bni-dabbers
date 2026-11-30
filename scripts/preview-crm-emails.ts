@@ -1,13 +1,13 @@
 /** Renders the CRM emails to HTML files so they can be looked at. */
 import { writeFileSync } from "node:fs";
 import { buildCrmReminderEmail } from "../src/lib/email/crm-reminder-email";
-import { getChapterSettings } from "../src/lib/settings";
+import { getSiteChapterSettings } from "../src/lib/settings";
 
 const out = process.argv[2];
 if (!out) throw new Error("Pass an output directory.");
 
 async function main() {
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   const base = "https://www.bnidabbers.co.uk/crm/r/EXAMPLE-TOKEN";
 
   const first = buildCrmReminderEmail({

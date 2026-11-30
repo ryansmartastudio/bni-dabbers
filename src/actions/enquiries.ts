@@ -10,7 +10,7 @@ import {
   renderVisitorConfirmationEmail,
 } from "@/lib/email/enquiry-email";
 import { sendEmail } from "@/lib/email/resend";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { enquirySchema, type EnquiryFormValues } from "@/lib/validations";
 
 type ActionResult = {
@@ -42,7 +42,7 @@ export async function submitEnquiry(
     };
   }
 
-  const settings = await getChapterSettings();
+  const settings = await getSiteChapterSettings();
   const [inserted] = await db
     .insert(enquiries)
     .values({

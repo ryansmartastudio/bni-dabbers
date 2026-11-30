@@ -1,5 +1,5 @@
-import { getActiveMembers } from "@/lib/members";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteActiveMembers } from "@/lib/members";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { DirectoryGrid } from "@/components/directory/directory-grid";
 import { DirectoryHero } from "@/components/directory/directory-hero";
 import { JsonLd } from "@/components/marketing/json-ld";
@@ -23,8 +23,8 @@ export const metadata: Metadata = buildStaticPageMetadata(
 export default async function DirectoryPage() {
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [members, settings] = await Promise.all([
-      getActiveMembers(),
-      getChapterSettings(),
+      getSiteActiveMembers(),
+      getSiteChapterSettings(),
     ]);
     return { members, settings };
   });

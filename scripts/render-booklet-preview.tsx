@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToBuffer } from "@react-pdf/renderer";
+import { getSiteChapterId } from "@/lib/chapters";
 import { getBookletData } from "@/lib/settings";
 import { generateQrDataUrl } from "@/lib/qr";
 import { BookletDocument } from "@/pdf/booklet/document";
@@ -8,7 +9,7 @@ import "@/pdf/fonts";
 import "@/pdf/hyphenation";
 
 async function main() {
-  const { settings, links, members } = await getBookletData();
+  const { settings, links, members } = await getBookletData(await getSiteChapterId());
 
   const [membersWithQr, charityLinksWithQr, feedbackQrDataUrl] =
     await Promise.all([

@@ -13,7 +13,7 @@ import {
   buildMemberLinkedAdminNotice,
   buildMemberLinkedEmail,
 } from "../src/lib/email/member-linked-email";
-import { getChapterSettings } from "../src/lib/settings";
+import { getSiteChapterSettings } from "../src/lib/settings";
 
 const SLUG = "zz-link-test-delete-me";
 const OUT = process.argv[2];
@@ -73,7 +73,7 @@ async function main() {
     check("the row still belongs to the first account", stored?.clerkUserId === "user_aaa");
 
     console.log("\nThe notices");
-    const settings = await getChapterSettings();
+    const settings = await getSiteChapterSettings();
     const when = new Date();
     const same = buildMemberLinkedEmail({
       settings, member: member!, signedInWith: member!.email,

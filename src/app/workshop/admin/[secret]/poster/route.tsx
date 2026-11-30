@@ -3,7 +3,8 @@ import { getWorkshopJoinUrl } from "@/lib/workshop";
 import { PICKER_CHECK_PATH } from "@/lib/workshop/picker-setup";
 import { generateQrDataUrl } from "@/lib/qr";
 import { isValidAdminSecret } from "@/lib/workshop/admin";
-import { getChapterSettings } from "@/lib/workshop/settings";
+import { getRequestChapterId } from "@/lib/chapter-request";
+import { getChapterBranding } from "@/lib/settings";
 import "@/pdf/fonts";
 import { WorkshopPoster } from "@/pdf/workshop-poster";
 
@@ -21,8 +22,12 @@ export async function GET(
 
   const joinUrl = getWorkshopJoinUrl();
   const checkUrl = `${joinUrl}${PICKER_CHECK_PATH}`;
+  // Whose poster this is comes from the host it was asked for on. The admin
+  // secret cannot say: it is one global value, so it identifies nobody. That
+  // is the next thing to fix, and until it is, the host is the honest answer.
+  const chapterId = await getRequestChapterId();
   const [settings, qrDataUrl, checkQrDataUrl] = await Promise.all([
-    getChapterSettings(),
+    getChapterBranding(chapterId),
     generateQrDataUrl(joinUrl, 900),
     generateQrDataUrl(checkUrl, 600),
   ]);

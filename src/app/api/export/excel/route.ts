@@ -2,8 +2,8 @@ import { auth } from "@clerk/nextjs/server";
 import ExcelJS from "exceljs";
 import { NextResponse } from "next/server";
 import { getRoleFromClaims } from "@/lib/auth";
-import { getAllMembers } from "@/lib/members";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteAllMembers } from "@/lib/members";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { BNI_RED } from "@/lib/constants";
 
 export async function GET() {
@@ -18,8 +18,8 @@ export async function GET() {
   }
 
   const [members, settings] = await Promise.all([
-    getAllMembers(),
-    getChapterSettings(),
+    getSiteAllMembers(),
+    getSiteChapterSettings(),
   ]);
 
   const workbook = new ExcelJS.Workbook();

@@ -18,7 +18,10 @@ import {
   listWelcomeRecipients,
   sendWelcomeEmails as sendWelcomeEmailsReal,
 } from "../src/lib/crm/welcome";
-import { getChapterSettings } from "../src/lib/settings";
+import {
+  createChapterSettings,
+  getChapterSettingsFor,
+} from "../src/lib/settings";
 
 let pass = 0, fail = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -68,6 +71,19 @@ async function main() {
     .values({ name: "Throwaway Welcome Test", slug })
     .returning();
   const chapterId = chapter!.id;
+
+  // Its own settings, not the real chapter's. This used to be unnecessary --
+  // the read was unscoped, so a throwaway chapter silently borrowed Dabbers'
+  // venue and meeting times. The suite failing without this line is the
+  // isolation working.
+  await createChapterSettings(chapterId, {
+    chapterName: "Throwaway Welcome Test",
+    venueName: "Nowhere Hotel",
+    venueAddress: "Nowhere",
+    meetingDay: "Tuesday",
+    meetingStart: "07:00",
+    meetingEnd: "08:30",
+  });
 
   async function addMember(
     first: string,
@@ -123,8 +139,15 @@ async function main() {
     check("it succeeds", one.ok);
     check("exactly one email", outbox.length === 1, String(outbox.length));
     check("to the right address", outbox[0]?.to === "amy@example.test");
-    check("the subject names the chapter",
-      outbox[0]?.subject.includes("BNI Dabbers") === true, outbox[0]?.subject);
+    // Asserts THIS chapter's name, not the literal "BNI Dabbers". The old
+    // assertion passed for the wrong reason: the settings read was unscoped,
+    // so a throwaway chapter's email was signed by the real one. Written this
+    // way it would have caught that.
+    check("the subject names this chapter, not another one",
+      outbox[0]?.subject.includes("Throwaway Welcome Test") === true,
+      outbox[0]?.subject);
+    check("and never names the real chapter",
+      outbox[0]?.subject.includes("BNI Dabbers") === false, outbox[0]?.subject);
     // The single most important line in the email.
     check("the body tells them which address to use",
       outbox[0]?.text.includes("amy@example.test") === true);
@@ -220,7 +243,7 @@ async function main() {
       outbox.length === 1, String(outbox.length));
 
     console.log("\nThe copy obeys the house rules");
-    const settings = await getChapterSettings();
+    const settings = await getChapterSettingsFor(chapterId);
     const sample = buildCrmWelcomeEmail({
       settings,
       member: { firstName: "Amy", email: "amy@example.test" },

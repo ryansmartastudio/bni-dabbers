@@ -2,8 +2,8 @@ import { auth } from "@clerk/nextjs/server";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { NextResponse } from "next/server";
 import { getRoleFromClaims } from "@/lib/auth";
-import { getActiveMembers } from "@/lib/members";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteActiveMembers } from "@/lib/members";
+import { getSiteChapterSettings } from "@/lib/settings";
 import { generateQrDataUrl } from "@/lib/qr";
 import "@/pdf/hyphenation";
 import "@/pdf/fonts";
@@ -21,8 +21,8 @@ export async function GET() {
   }
 
   const [members, settings] = await Promise.all([
-    getActiveMembers(),
-    getChapterSettings(),
+    getSiteActiveMembers(),
+    getSiteChapterSettings(),
   ]);
 
   const membersWithQr = await Promise.all(

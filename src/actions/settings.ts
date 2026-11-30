@@ -4,22 +4,24 @@ import { revalidatePath } from "next/cache";
 import { revalidateAiDiscovery } from "@/lib/ai/revalidate-discovery";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { chapterSettings, charityLinks } from "@/db/schema";
+import { charityLinks } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import {
   saveAllSettingsSchema,
   type SaveAllSettingsValues,
 } from "@/lib/validations";
-import { getChapterSettings, getCharityLinks } from "@/lib/settings";
+import {
+  getCharityLinks,
+  getSiteChapterSettings,
+  updateChapterSettings,
+} from "@/lib/settings";
 
 export async function saveAllSettings(data: SaveAllSettingsValues) {
   await requireAdmin();
   const parsed = saveAllSettingsSchema.parse(data);
-  const existing = await getChapterSettings();
+  const existing = await getSiteChapterSettings();
 
-  await db
-    .update(chapterSettings)
-    .set({
+  await updateChapterSettings(existing.chapterId, {
       ...parsed.settings,
       presentationSlot: parsed.settings.presentationSlot || null,
       educationSlot: parsed.settings.educationSlot || null,
@@ -35,9 +37,7 @@ export async function saveAllSettings(data: SaveAllSettingsValues) {
       feedbackQrUrl: parsed.settings.feedbackQrUrl || null,
       feedbackQrLabel: parsed.settings.feedbackQrLabel?.trim() || "Feedback",
       coreValues: parsed.settings.coreValues,
-      updatedAt: new Date(),
-    })
-    .where(eq(chapterSettings.id, existing.id));
+  });
 
   const existingLinks = await getCharityLinks();
   const submittedIds = parsed.charityLinks

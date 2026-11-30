@@ -1,11 +1,7 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { chapterSettings } from "@/db/schema";
 import { revalidateAiDiscovery } from "@/lib/ai/revalidate-discovery";
 import { revalidatePath } from "next/cache";
-import { getChapterSettings } from "@/lib/settings";
+import { getChapterSettingsFor, updateChapterSettings } from "@/lib/settings";
 import {
-  DEFAULT_TYFCB_SOURCE_URL,
   fetchTyfcbFromBni,
   isTyfcbSanityOk,
   shouldRunMonthlyTyfcbSync,
@@ -21,11 +17,14 @@ function revalidateTyfcbSurfaces() {
   revalidateAiDiscovery();
 }
 
-export async function syncTyfcbFromBni(options?: {
-  force?: boolean;
-  skipRevalidation?: boolean;
-}) {
-  const settings = await getChapterSettings();
+export async function syncTyfcbFromBni(
+  chapterId: string,
+  options?: {
+    force?: boolean;
+    skipRevalidation?: boolean;
+  },
+) {
+  const settings = await getChapterSettingsFor(chapterId);
   if (!settings.tyfcbEnabled && !options?.force) {
     return { success: true, skipped: true as const, reason: "disabled" };
   }
@@ -34,7 +33,14 @@ export async function syncTyfcbFromBni(options?: {
     return { success: true, skipped: true as const, reason: "already-synced-this-month" };
   }
 
-  const sourceUrl = settings.tyfcbSourceUrl ?? DEFAULT_TYFCB_SOURCE_URL;
+  // Skip, never guess. DEFAULT_TYFCB_SOURCE_URL carries Dabbers' own
+  // encoded BNI chapter id, so falling back to it for a chapter that has not
+  // given us a link would fetch Dabbers' referral total and publish it as
+  // theirs -- on their board, in their toolkit and in their invites.
+  const sourceUrl = settings.tyfcbSourceUrl;
+  if (!sourceUrl) {
+    return { success: true, skipped: true as const, reason: "no-source-url" };
+  }
 
   try {
     const fetched = await fetchTyfcbFromBni(sourceUrl);
@@ -47,17 +53,14 @@ export async function syncTyfcbFromBni(options?: {
     const now = new Date();
     const changed = previous !== fetched.amount;
 
-    await db
-      .update(chapterSettings)
-      .set({
-        tyfcbAmount: String(fetched.amount),
-        tyfcbCurrency: fetched.currency,
-        tyfcbCheckedAt: now,
-        ...(changed ? { tyfcbUpdatedAt: now } : {}),
-        tyfcbSourceUrl: sourceUrl,
-        updatedAt: now,
-      })
-      .where(eq(chapterSettings.id, settings.id));
+    await updateChapterSettings(chapterId, {
+      tyfcbAmount: String(fetched.amount),
+      tyfcbCurrency: fetched.currency,
+      tyfcbCheckedAt: now,
+      ...(changed ? { tyfcbUpdatedAt: now } : {}),
+      tyfcbSourceUrl: sourceUrl,
+      updatedAt: now,
+    });
 
     if (!options?.skipRevalidation) {
       revalidateTyfcbSurfaces();

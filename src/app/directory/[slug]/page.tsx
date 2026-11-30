@@ -5,7 +5,7 @@ import { getAuthContext } from "@/lib/auth";
 import { getCurrentMember } from "@/lib/member-access";
 import { getMarkdownUrlForHtmlPath } from "@/lib/ai/markdown-paths";
 import {
-  getActiveMembers,
+  getSiteActiveMembers,
   getMemberBySlug,
   getMemberDisplayName,
   getMemberProfilePath,
@@ -21,7 +21,7 @@ export const dynamicParams = true;
 export async function generateStaticParams() {
   const { safeGenerateStaticParams } = await import("@/lib/build-time-db");
   return safeGenerateStaticParams(async () => {
-    const members = await getActiveMembers();
+    const members = await getSiteActiveMembers();
     return members.filter((m) => m.slug).map((m) => ({ slug: m.slug! }));
   });
 }
@@ -78,7 +78,7 @@ export default async function MemberProfilePage({ params }: MemberProfilePagePro
     notFound();
   }
 
-  const activeMembers = await getActiveMembers();
+  const activeMembers = await getSiteActiveMembers();
   const relatedMembers = activeMembers
     .filter((item) => item.id !== member.id)
     .slice(0, 4);

@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
-import { getChapterSettings, getCharityLinks } from "@/lib/settings";
+import { getSiteChapterSettings, getCharityLinks } from "@/lib/settings";
 import {
   listAdminUsers,
   listPendingAdminInvites,
@@ -24,7 +24,7 @@ export default async function SettingsPage() {
 
   try {
     [settings, charityLinks, admins, pendingInvites] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       getCharityLinks(),
       listAdminUsers(),
       listPendingAdminInvites(),

@@ -13,7 +13,7 @@ import {
   getPagePublicPath,
   listPublishedArticlePages,
 } from "@/lib/pages";
-import { getChapterSettings } from "@/lib/settings";
+import { getSiteChapterSettings } from "@/lib/settings";
 
 export const revalidate = 3600;
 
@@ -26,7 +26,7 @@ export const metadata: Metadata = buildStaticPageMetadata(
 export default async function InsightsHubPage() {
   const result = await loadWithDatabaseSetupFallback(async () => {
     const [settings, articles] = await Promise.all([
-      getChapterSettings(),
+      getSiteChapterSettings(),
       listPublishedArticlePages(),
     ]);
     return { settings, articles };
