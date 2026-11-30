@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { db } from "../src/db";
-import { TEAM_BY_MEMBER, memberKey } from "../src/lib/workshop/roster";
+import { teamForMember } from "../src/lib/workshop/roster";
 
 type Row = Record<string, unknown>;
 
@@ -32,11 +32,6 @@ async function migrate() {
     await db.execute(sql.raw(statement));
   }
 
-  const teamByKey = new Map<string, string>();
-  for (const group of TEAM_BY_MEMBER) {
-    for (const name of group.names) teamByKey.set(memberKey(name), group.team);
-  }
-
   const rows = await query(sql`
     select m.id, m.first_name, m.last_name
       from members m
@@ -48,7 +43,10 @@ async function migrate() {
   const unmatched: string[] = [];
   for (const row of rows) {
     const name = `${row.first_name} ${row.last_name}`.trim();
-    const team = teamByKey.get(memberKey(name));
+    // teamForMember, not a map built from the raw names: it also handles the
+    // diminutives, and the roster spells people formally while the member
+    // records use what they go by. A map missed Penny/Penelope and Rob/Robert.
+    const team = teamForMember(name);
     if (!team) {
       unmatched.push(name);
       continue;

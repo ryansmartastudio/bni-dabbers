@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { members } from "@/db/schema";
-import type { TeamId } from "@/lib/workshop/config";
+import { getSiteChapterId } from "@/lib/chapters";
+import { isTeamId, type TeamId } from "@/lib/workshop/config";
 import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
 
 /**
@@ -67,9 +68,15 @@ export function memberKey(name: string): string {
 /**
  * Everyone who could be in the room.
  *
- * Names come from the live roster so the spelling matches what members expect,
- * and so the two who joined since the Growth Plan was written (and therefore
- * have no team in it) can still sign in — they pick their team by hand.
+ * The power team comes off the member record now, not a list of 34 names in
+ * this file. That list was this chapter's own, so for anybody else it was 34
+ * strangers -- and because it doubled as the sign-in allowlist, a chapter
+ * whose members were not on it had a workshop nobody could sign in to.
+ *
+ * A member with no power team is still left out of the sign-in list, which is
+ * the behaviour the night was built around. The difference is that it is now
+ * a fact about them that an admin can change, rather than a fact about a
+ * constant in the source.
  */
 export async function getWorkshopRoster(
   chapterId: string,
@@ -80,6 +87,7 @@ export async function getWorkshopRoster(
         first: members.firstName,
         last: members.lastName,
         seat: members.bniSeat,
+        powerTeam: members.powerTeam,
       })
       .from(members)
       .where(
@@ -89,18 +97,31 @@ export async function getWorkshopRoster(
         ),
       );
 
-    if (rows.length === 0) return FALLBACK_ROSTER;
+    if (rows.length === 0) return await fallbackRoster(chapterId);
 
     return rows
       .flatMap((row) => {
         const name = `${row.first} ${row.last}`.trim();
-        const team = teamForMember(name);
-        // Anyone the Growth Plan doesn't place on a power team is left out, so
-        // the sign-in list is exactly Harry's 34.
+        const team = isTeamId(row.powerTeam ?? "") ? (row.powerTeam as TeamId) : null;
         return team ? [{ name, seat: row.seat ?? "", team }] : [];
       })
       .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
   } catch {
-    return FALLBACK_ROSTER;
+    return await fallbackRoster(chapterId);
+  }
+}
+
+/**
+ * The safety net for the night, and only for the chapter it belongs to.
+ *
+ * These are real people's names. Handing them to another chapter because a
+ * query failed would be worse than showing an empty list, so everybody else
+ * gets nothing and a visibly broken sign-in rather than 34 strangers.
+ */
+async function fallbackRoster(chapterId: string): Promise<RosterMember[]> {
+  try {
+    return chapterId === (await getSiteChapterId()) ? FALLBACK_ROSTER : [];
+  } catch {
+    return [];
   }
 }

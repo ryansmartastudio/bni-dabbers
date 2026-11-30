@@ -10,7 +10,7 @@
  * Pure functions, no database.
  */
 import { TEAMS } from "../src/lib/workshop/config";
-import { seatTeamFor } from "../src/lib/crm/map-adapter";
+import { buildSeatIndex, seatTeamFor } from "../src/lib/crm/map-adapter";
 
 let pass = 0, fail = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -18,8 +18,13 @@ function check(label: string, ok: boolean, detail = "") {
   else { fail++; console.log(`  FAIL  ${label} ${detail}`); }
 }
 
+// Built from the template, which is what this chapter's seats are. The index
+// is per chapter now, so a second chapter's categories cannot be matched
+// against this one's.
+const index = buildSeatIndex(TEAMS);
+
 function expect(category: string, team: string | null) {
-  const got = seatTeamFor(category);
+  const got = seatTeamFor(index, category);
   check(
     `${category.padEnd(32)} -> ${team ?? "no seat"}`,
     got === team,
@@ -30,7 +35,7 @@ function expect(category: string, team: string | null) {
 console.log("Every seat still matches itself exactly");
 for (const team of TEAMS) {
   for (const seat of team.seats) {
-    check(`${seat.slice(0, 34).padEnd(34)} -> ${team.id}`, seatTeamFor(seat) === team.id);
+    check(`${seat.slice(0, 34).padEnd(34)} -> ${team.id}`, seatTeamFor(index, seat) === team.id);
   }
 }
 
@@ -76,7 +81,7 @@ expect("Conveyancing", "hl");
 
 console.log("\nNothing to go on");
 expect("", null);
-check("null is unseated", seatTeamFor(null) === null);
+check("null is unseated", seatTeamFor(index, null) === null);
 expect("   ", null);
 expect("Other", null);
 expect("---", null);

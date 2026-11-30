@@ -1,5 +1,6 @@
 import { PipelineBoard } from "@/components/crm/pipeline-board";
 import { listPipeline } from "@/lib/crm/visitors";
+import { getChapterTeams } from "@/lib/workshop/seats";
 import { requireChapterMember } from "@/lib/member-access";
 
 export const dynamic = "force-dynamic";
@@ -16,11 +17,18 @@ export default async function CrmPage({ searchParams }: PageProps<"/crm">) {
   // by anything in the URL.
   const { member } = await requireChapterMember();
   const { scope, view } = await searchParams;
-  const visitors = await listPipeline(member.chapterId);
+  // The chapter's own seat names, not the constant. The map files a trade by
+  // its seat, so matching another chapter's visitors against this chapter's
+  // twenty categories would put most of their pipeline under "Other trades".
+  const [visitors, teams] = await Promise.all([
+    listPipeline(member.chapterId),
+    getChapterTeams(member.chapterId),
+  ]);
 
   return (
     <PipelineBoard
       visitors={visitors}
+      teams={teams}
       meId={member.id}
       meName={`${member.firstName} ${member.lastName}`.trim()}
       scope={readScope(scope)}

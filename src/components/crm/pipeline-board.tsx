@@ -7,6 +7,7 @@ import { useReducedMotion } from "motion/react";
 import { claimForMe, moveVisitor, releaseMine } from "@/actions/crm";
 import dynamic from "next/dynamic";
 import { toMapContacts } from "@/lib/crm/map-adapter";
+import type { Team } from "@/lib/workshop/config";
 import {
   CLOSED_STAGES,
   CRM_STAGES,
@@ -79,6 +80,8 @@ type Props = {
   meName: string;
   scope: Scope;
   view: "board" | "map";
+  /** This chapter's own seat names, for filing a trade under the right team. */
+  teams: Team[];
 };
 
 const SCOPE_TITLES: Record<Scope, string> = {
@@ -100,7 +103,14 @@ const SCOPE_TITLES: Record<Scope, string> = {
  * fallback: dragging between six columns on a phone is miserable, and most of
  * this chapter is on a phone.
  */
-export function PipelineBoard({ visitors, meId, meName, scope, view }: Props) {
+export function PipelineBoard({
+  visitors,
+  teams,
+  meId,
+  meName,
+  scope,
+  view,
+}: Props) {
   const router = useRouter();
   const reduced = useReducedMotion() ?? false;
   const [source, setSource] = useState<string>("all");
@@ -309,7 +319,7 @@ export function PipelineBoard({ visitors, meId, meName, scope, view }: Props) {
         <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
           <ContactMap
             fill
-            contacts={toMapContacts(filtered)}
+            contacts={toMapContacts(filtered, teams)}
             me={meName}
             activeSeat={activeSeat}
             activeMember={scope === "mine" ? meName : null}

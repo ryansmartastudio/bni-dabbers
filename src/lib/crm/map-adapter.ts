@@ -1,4 +1,4 @@
-import { TEAMS, type TeamId } from "@/lib/workshop/config";
+import { TEAMS, type Team, type TeamId } from "@/lib/workshop/config";
 import { normaliseText } from "@/lib/workshop/normalise";
 import type { PortalContact } from "@/lib/workshop/portal";
 import type { PipelineVisitor } from "@/lib/crm/visitors";
@@ -13,13 +13,18 @@ import type { PipelineVisitor } from "@/lib/crm/visitors";
  * second chart.
  */
 
-/** Seat name -> the power team that owns it, built once from the config. */
-const TEAM_BY_SEAT = new Map<string, TeamId>();
-for (const team of TEAMS) {
-  for (const seat of team.seats) {
-    TEAM_BY_SEAT.set(normaliseText(seat), team.id);
-  }
-}
+/**
+ * Seat name -> the power team that owns it, for ONE chapter's seats.
+ *
+ * Built per chapter rather than once from the constant. The constant is this
+ * chapter's own twenty categories, so another chapter matching its visitors
+ * against them would file most of its pipeline under "Other trades" -- which
+ * is exactly the complaint that started this work, in a different guise.
+ */
+export type SeatIndex = {
+  byName: Map<string, TeamId>;
+  byDistinctiveWord: Map<string, TeamId>;
+};
 
 /**
  * Crude stemmer, enough to see that "building", "builder" and "build" are
@@ -60,24 +65,29 @@ function words(value: string): string[] {
  * shared words without this would put a flooring company in with the
  * cleaners and nobody would notice until a member rang them.
  */
-const SEAT_BY_DISTINCTIVE_WORD = (() => {
+export function buildSeatIndex(teams: readonly Team[] = TEAMS): SeatIndex {
+  const byName = new Map<string, TeamId>();
   const seen = new Map<string, Set<TeamId>>();
-  for (const team of TEAMS) {
+
+  for (const team of teams) {
     for (const seat of team.seats) {
+      byName.set(normaliseText(seat), team.id);
       for (const word of words(seat)) {
-        const teams = seen.get(word) ?? new Set<TeamId>();
-        teams.add(team.id);
-        seen.set(word, teams);
+        const owners = seen.get(word) ?? new Set<TeamId>();
+        owners.add(team.id);
+        seen.set(word, owners);
       }
     }
   }
+
   // A word shared by two teams cannot decide between them.
-  const unique = new Map<string, TeamId>();
-  for (const [word, teams] of seen) {
-    if (teams.size === 1) unique.set(word, [...teams][0]!);
+  const byDistinctiveWord = new Map<string, TeamId>();
+  for (const [word, owners] of seen) {
+    if (owners.size === 1) byDistinctiveWord.set(word, [...owners][0]!);
   }
-  return unique;
-})();
+
+  return { byName, byDistinctiveWord };
+}
 
 /**
  * Which team's seat a visitor's trade belongs to.
@@ -92,15 +102,18 @@ const SEAT_BY_DISTINCTIVE_WORD = (() => {
  * Before this, every one of those sat in the same grey "no seat" lump, which
  * read as a fault in the map rather than as a trade nobody holds.
  */
-export function seatTeamFor(category: string | null): TeamId | null {
+export function seatTeamFor(
+  index: SeatIndex,
+  category: string | null,
+): TeamId | null {
   if (!category) return null;
 
-  const exact = TEAM_BY_SEAT.get(normaliseText(category));
+  const exact = index.byName.get(normaliseText(category));
   if (exact) return exact;
 
   const matched = new Set<TeamId>();
   for (const word of words(category)) {
-    const team = SEAT_BY_DISTINCTIVE_WORD.get(word);
+    const team = index.byDistinctiveWord.get(word);
     if (team) matched.add(team);
   }
 
@@ -109,7 +122,11 @@ export function seatTeamFor(category: string | null): TeamId | null {
   return matched.size === 1 ? [...matched][0]! : null;
 }
 
-export function toMapContacts(visitors: PipelineVisitor[]): PortalContact[] {
+export function toMapContacts(
+  visitors: PipelineVisitor[],
+  teams: readonly Team[] = TEAMS,
+): PortalContact[] {
+  const index = buildSeatIndex(teams);
   return visitors.map((visitor) => ({
     id: visitor.id,
     contactName: visitor.name,
@@ -125,7 +142,7 @@ export function toMapContacts(visitors: PipelineVisitor[]): PortalContact[] {
         : null,
     category: visitor.category ?? "Other",
     seat: visitor.category ?? "Other",
-    seatTeam: seatTeamFor(visitor.category),
+    seatTeam: seatTeamFor(index, visitor.category),
     submitterName: null,
     claimedBy: visitor.ownerName,
     claimedAt: visitor.ownerClaimedAt,

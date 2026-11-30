@@ -36,6 +36,14 @@ import {
   isValidAdminSecretFor,
   setWorkshopAdminSecret,
 } from "../src/lib/workshop/admin";
+import {
+  createChapterSeats,
+  getChapterTeams,
+  renameSeat,
+} from "../src/lib/workshop/seats";
+import { buildSeatIndex, seatTeamFor } from "../src/lib/crm/map-adapter";
+import { getWorkshopRoster } from "../src/lib/workshop/roster";
+import { TEAMS } from "../src/lib/workshop/config";
 
 let pass = 0, fail = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -171,6 +179,55 @@ async function main() {
       alphaBlocked.includes("alpha Tester"));
     check("bravo's member is not in alpha's list",
       !alphaBlocked.includes("bravo Tester"));
+
+    console.log("\nEach chapter names its own seats");
+    await createChapterSeats(alpha);
+    await createChapterSeats(bravo);
+    check("a new chapter starts from the template",
+      (await getChapterTeams(alpha))[0]?.seats[0] === TEAMS[0]?.seats[0]);
+
+    // The seat Harry's chapter calls "Builder / General Contractor" is not
+    // what every chapter has open.
+    await renameSeat(alpha, "pt", 0, "Scaffolder");
+    const alphaTeams = await getChapterTeams(alpha);
+    const bravoTeams = await getChapterTeams(bravo);
+    check("renaming one seat changes only that seat",
+      alphaTeams[0]?.seats[0] === "Scaffolder" &&
+      alphaTeams[0]?.seats[1] === TEAMS[0]?.seats[1],
+      String(alphaTeams[0]?.seats.slice(0, 2)));
+    check("and changes nothing for the other chapter",
+      bravoTeams[0]?.seats[0] === TEAMS[0]?.seats[0]);
+    check("the other nineteen are untouched",
+      alphaTeams.flatMap((t) => t.seats).length === 20);
+
+    console.log("\nThe CRM map files a trade by ITS chapter's seats");
+    const alphaIndex = buildSeatIndex(alphaTeams);
+    const bravoIndex = buildSeatIndex(bravoTeams);
+    check("alpha files a scaffolder under Property & Trades",
+      seatTeamFor(alphaIndex, "Scaffolder") === "pt");
+    // The whole point: bravo has no such seat, so for bravo it is a trade
+    // nobody holds -- not a fault in the map, which is how it reads when a
+    // chapter is matched against somebody else's categories.
+    check("bravo has no seat for one, so it stays unseated",
+      seatTeamFor(bravoIndex, "Scaffolder") === null);
+    check("bravo still files its own seats correctly",
+      seatTeamFor(bravoIndex, TEAMS[0]!.seats[0]!) === "pt");
+
+    console.log("\nWho can sign in on the night");
+    await db
+      .update(members)
+      .set({ powerTeam: "pt" })
+      .where(and(eq(members.chapterId, alpha), eq(members.status, "active")));
+    const alphaRoster = await getWorkshopRoster(alpha);
+    const bravoRoster = await getWorkshopRoster(bravo);
+    check("a member with a power team is on the list",
+      alphaRoster.some((m) => m.name === "alpha Tester"), JSON.stringify(alphaRoster));
+    check("the other chapter's member is not",
+      !alphaRoster.some((m) => m.name === "bravo Tester"));
+    // bravo's member has no power team, so bravo's sign-in list is empty --
+    // and must NOT fall back to the real chapter's 34 names.
+    check("a chapter with nobody placed gets an empty list, not 34 strangers",
+      bravoRoster.length === 0, JSON.stringify(bravoRoster));
 
     console.log("\nThe workshop admin secret");
     const alphaSecret = "alpha-secret-0123456789";

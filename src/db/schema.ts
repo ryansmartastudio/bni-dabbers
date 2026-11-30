@@ -105,6 +105,13 @@ export const members = pgTable("members", {
    * have ever signed in, which is exactly when it is usually decided.
    */
   isChapterAdmin: boolean("is_chapter_admin").default(false).notNull(),
+  /**
+   * Which power team they are on, or null.
+   *
+   * Null is a real state, not missing data: somebody who joined after the
+   * teams were drawn up picks one when they sign in to the workshop.
+   */
+  powerTeam: text("power_team"),
   /** When this member was emailed to say the CRM is open. */
   crmWelcomeSentAt: timestamp("crm_welcome_sent_at", { withTimezone: true }),
   clerkUserId: text("clerk_user_id").unique(),
@@ -168,6 +175,36 @@ export const chapterSettings = pgTable("chapter_settings", {
     .notNull(),
 }, (table) => [
   uniqueIndex("chapter_settings_chapter_idx").on(table.chapterId),
+]);
+
+/**
+ * The open seats a chapter is trying to fill.
+ *
+ * Four power teams of five, which is the shape the scoring, the seat-index
+ * bounds and the radial map all assume. Only the names differ per chapter --
+ * and they matter: the CRM map files a trade by its seat name, so a chapter
+ * seeing somebody else's categories gets its visitors filed under "Other".
+ */
+export const chapterSeats = pgTable("chapter_seats", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  chapterId: uuid("chapter_id")
+    .notNull()
+    .references(() => chapters.id, { onDelete: "cascade" }),
+  teamId: text("team_id").notNull(),
+  seatIndex: integer("seat_index").notNull(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+}, (table) => [
+  uniqueIndex("chapter_seats_slot_idx").on(
+    table.chapterId,
+    table.teamId,
+    table.seatIndex,
+  ),
 ]);
 
 export const memberInvites = pgTable("member_invites", {
