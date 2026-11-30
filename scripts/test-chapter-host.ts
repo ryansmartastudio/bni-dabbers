@@ -198,6 +198,31 @@ const moved = JSON.parse(
 ) as { moved: boolean; app: string; platform: string };
 
 check("with the flag set, the move is on", moved.moved === true);
+
+// The unprefixed name works too. NEXT_PUBLIC_ is a Next.js detail rather
+// than a meaningful one, and it is the obvious thing to leave off when
+// typing this into a hosting dashboard at speed.
+const unprefixed = JSON.parse(
+  execFileSync(
+    "node",
+    [
+      "--env-file=.env.local",
+      "node_modules/tsx/dist/cli.mjs",
+      "scripts/probe-auth-host.ts",
+    ],
+    {
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_AUTH_ON_PLATFORM_DOMAIN: "",
+        AUTH_ON_PLATFORM_DOMAIN: "1",
+      },
+      encoding: "utf8",
+    },
+  ).trim(),
+) as { moved: boolean; app: string };
+check("the unprefixed name turns it on as well", unprefixed.moved === true);
+check("and moves the app with it",
+  unprefixed.app === `dabbers-crm.${PLATFORM_DOMAIN}`, unprefixed.app);
 check("and the app moves to the product domain",
   moved.app === `dabbers-crm.${PLATFORM_DOMAIN}`, moved.app);
 check("while the admin area stays where it was",

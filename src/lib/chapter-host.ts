@@ -197,7 +197,12 @@ export function routeForHost(host: string | null | undefined): HostRoute {
  * carries the new publishable key.
  */
 export const AUTH_ON_PLATFORM_DOMAIN =
-  (process.env.NEXT_PUBLIC_AUTH_ON_PLATFORM_DOMAIN ?? "").trim() === "1";
+  (process.env.NEXT_PUBLIC_AUTH_ON_PLATFORM_DOMAIN ?? "").trim() === "1" ||
+  // The unprefixed name is accepted too, because it is the obvious thing to
+  // type and the prefix is a Next.js detail, not a meaningful one. It only
+  // reaches the server, which is where every decision this flag drives is
+  // actually made -- the browser is handed the result, never the flag.
+  (process.env.AUTH_ON_PLATFORM_DOMAIN ?? "").trim() === "1";
 
 /** Where this deployment's own signed-in pages live, wherever that is today. */
 export function siteAppHost(): string {
