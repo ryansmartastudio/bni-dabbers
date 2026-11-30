@@ -14,6 +14,7 @@ import {
 import { getCrmUrl } from "@/lib/crm-host";
 import { sendEmail } from "@/lib/email/resend";
 import { getMemberById } from "@/lib/members";
+import { isPlatformAdmin } from "@/lib/platform-admin";
 import { getChapterSettingsFor } from "@/lib/settings";
 
 export type MemberLinkDiagnostics = {
@@ -507,6 +508,10 @@ export async function isLinkedMember() {
 }
 
 export async function canUploadHeadshot(userId: string, role: string) {
+  // Setting up a chapter means uploading its logo, and whoever does that may
+  // not be a member of any chapter at all.
+  if (await isPlatformAdmin()) return true;
+
   const member = await getCurrentMember();
   // Their own headshot, whichever chapter they belong to.
   if (member && member.clerkUserId === userId) return true;

@@ -119,9 +119,30 @@ export const TEAMS: Team[] = [
 /** Sentinel seat index for a team's free-text "Other" contact. */
 export const OTHER_SEAT = -1;
 
+/**
+ * How many seats the TEMPLATE offers a new chapter, not how many a chapter
+ * may have. Chapters add and remove seats, so anything deriving a target
+ * from this is answering for the template rather than for the chapter in
+ * front of it -- use seatCountsFor() / teamTargetFor() with the chapter's
+ * own teams instead.
+ */
 export const SEATS_PER_TEAM = 5;
+
+/** The most a chapter may hold in one team. A guard, not an expectation. */
+export const MAX_SEATS_PER_TEAM = 12;
+
 export const TEAM_TARGET = SEATS_PER_TEAM * NAMES_PER_SEAT;
 export const CHAPTER_TARGET = TEAM_TARGET * TEAMS.length;
+
+/** How many names a team can take, given that team's own seats. */
+export function teamTargetFor(team: Pick<Team, "seats">): number {
+  return team.seats.length * NAMES_PER_SEAT;
+}
+
+/** How many names the whole room can take. */
+export function chapterTargetFor(teams: readonly Team[]): number {
+  return teams.reduce((total, team) => total + teamTargetFor(team), 0);
+}
 
 export function getTeam(id: string): Team | undefined {
   return TEAMS.find((team) => team.id === id);

@@ -13,6 +13,7 @@ import {
 } from "@/lib/workshop/session";
 import { getChapterBranding } from "@/lib/settings";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
+import { getChapterTeams } from "@/lib/workshop/seats";
 
 export const dynamic = "force-dynamic";
 
@@ -31,12 +32,13 @@ export default async function WorkshopBoardPage({
     ? key
     : null;
 
-  const session = await getLiveSession(await getRequestChapterId());
+  const session = await getLiveSession(chapterId);
+  const teams = await getChapterTeams(chapterId);
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
 
   const [board, settings, participants] = await Promise.all([
-    getBoardSnapshot(session.id),
+    getBoardSnapshot(session.id, teams),
     getChapterBranding(session.chapterId),
     listParticipants(session.id),
   ]);

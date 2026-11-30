@@ -79,13 +79,21 @@ type ValidInput = Omit<SubmitInput, "submitterTeam" | "seatTeam"> & {
 };
 
 /** Shape checks that do not need the database. */
-export function validateInput(input: SubmitInput): { ok: true; value: ValidInput } | { ok: false; error: string } {
+export function validateInput(
+  input: SubmitInput,
+  teams: readonly Team[] = TEAMS,
+): { ok: true; value: ValidInput } | { ok: false; error: string } {
   if (!isTeamId(input.submitterTeam) || !isTeamId(input.seatTeam)) {
     return { ok: false, error: "Pick your power team before adding a contact." };
   }
 
+  // Bounded by THIS team's seats rather than by a constant five. A chapter
+  // with six seats in a team could not have used the sixth, and one with
+  // three would have accepted a contact into a seat it does not have.
+  const seatCount =
+    teams.find((team) => team.id === input.seatTeam)?.seats.length ?? 0;
   const isOther = input.seatIndex === OTHER_SEAT;
-  if (!isOther && (input.seatIndex < 0 || input.seatIndex >= 5)) {
+  if (!isOther && (input.seatIndex < 0 || input.seatIndex >= seatCount)) {
     return { ok: false, error: "Pick which key seat this contact fits." };
   }
 
@@ -166,7 +174,7 @@ export async function submitContact(
   blockedNames: string[],
   teams: readonly Team[] = TEAMS,
 ): Promise<SubmitResult> {
-  const parsed = validateInput(input);
+  const parsed = validateInput(input, teams);
   if (!parsed.ok) return parsed;
   const value = parsed.value;
 
@@ -302,7 +310,10 @@ export type BoardSnapshot = {
   }>;
 };
 
-export async function getBoardSnapshot(sessionId: string): Promise<BoardSnapshot> {
+export async function getBoardSnapshot(
+  sessionId: string,
+  teams: readonly Team[] = TEAMS,
+): Promise<BoardSnapshot> {
   const rows = await db
     .select()
     .from(workshopContacts)
@@ -312,15 +323,18 @@ export async function getBoardSnapshot(sessionId: string): Promise<BoardSnapshot
   const points = {} as Record<TeamId, number>;
   const seats = {} as Record<TeamId, number[]>;
   const seatsRaw = {} as Record<TeamId, number[]>;
-  for (const team of TEAMS) {
+  for (const team of teams) {
     points[team.id] = 0;
-    seats[team.id] = [0, 0, 0, 0, 0];
-    seatsRaw[team.id] = [0, 0, 0, 0, 0];
+    // Sized to the team's own seats. A fixed five showed a chapter with six
+    // a column that could never fill, and one with three two phantom seats.
+    seats[team.id] = team.seats.map(() => 0);
+    seatsRaw[team.id] = team.seats.map(() => 0);
   }
 
   for (const row of rows) {
     if (isTeamId(row.submitterTeam)) points[row.submitterTeam] += row.points;
-    if (isTeamId(row.seatTeam) && row.seatIndex >= 0 && row.seatIndex < 5) {
+    const seatCount = seats[row.seatTeam as TeamId]?.length ?? 0;
+    if (isTeamId(row.seatTeam) && row.seatIndex >= 0 && row.seatIndex < seatCount) {
       seatsRaw[row.seatTeam][row.seatIndex]! += 1;
       seats[row.seatTeam][row.seatIndex] = Math.min(
         NAMES_PER_SEAT,

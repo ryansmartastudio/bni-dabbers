@@ -2,7 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { chapterSeats } from "@/db/schema";
 import {
-  SEATS_PER_TEAM,
+  MAX_SEATS_PER_TEAM,
   TEAMS,
   isTeamId,
   type Team,
@@ -61,16 +61,24 @@ export async function getChapterTeams(chapterId: string): Promise<ChapterTeams> 
   const bySlot = new Map<string, string>();
   for (const row of rows) {
     if (!isTeamId(row.teamId)) continue;
-    if (row.seatIndex < 0 || row.seatIndex >= SEATS_PER_TEAM) continue;
+    if (row.seatIndex < 0 || row.seatIndex >= MAX_SEATS_PER_TEAM) continue;
     bySlot.set(`${row.teamId}:${row.seatIndex}`, row.name);
   }
 
-  return TEAMS.map((team) => ({
-    ...team,
-    seats: team.seats.map(
-      (fallback, index) => bySlot.get(`${team.id}:${index}`) ?? fallback,
-    ),
-  }));
+  // The chapter's own seats, in its own number of them. Gaps are closed
+  // rather than rendered as blanks: deleting seat 2 of 5 leaves indexes
+  // 0,1,3,4 behind, and a board with a hole in it looks broken.
+  return TEAMS.map((team) => {
+    const named: string[] = [];
+    for (let index = 0; index < MAX_SEATS_PER_TEAM; index++) {
+      const name = bySlot.get(`${team.id}:${index}`);
+      if (name) named.push(name);
+    }
+    // A team the chapter said nothing about keeps the template rather than
+    // becoming an empty column. "We were not told" is not the same as "this
+    // chapter has no marketing seats", and an empty column reads as broken.
+    return { ...team, seats: named.length > 0 ? named : team.seats };
+  });
 }
 
 /** Replaces one seat's name. */
@@ -82,7 +90,7 @@ export async function renameSeat(
 ): Promise<boolean> {
   const trimmed = name.trim();
   if (trimmed === "") return false;
-  if (seatIndex < 0 || seatIndex >= SEATS_PER_TEAM) return false;
+  if (seatIndex < 0 || seatIndex >= MAX_SEATS_PER_TEAM) return false;
 
   await db
     .insert(chapterSeats)
@@ -103,7 +111,7 @@ export async function createChapterSeats(
     (seat) =>
       seat.name.trim() !== "" &&
       seat.seatIndex >= 0 &&
-      seat.seatIndex < SEATS_PER_TEAM,
+      seat.seatIndex < MAX_SEATS_PER_TEAM,
   );
   if (usable.length === 0) return 0;
 

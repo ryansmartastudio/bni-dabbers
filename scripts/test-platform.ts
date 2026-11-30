@@ -146,8 +146,17 @@ async function main() {
     check("the seats it named are its own",
       teams[0]?.seats[0] === "Scaffolder" && teams[0]?.seats[1] === "Groundworker",
       JSON.stringify(teams[0]?.seats.slice(0, 2)));
-    check("the rest fall back to the template, not to nothing",
-      teams.flatMap((team) => team.seats).filter(Boolean).length === 20);
+    // Only the team it named is its own. A team it said nothing about falls
+    // back to the template rather than to an empty column -- "we were not
+    // told" is not the same as "this chapter has no marketing seats", and an
+    // empty column on the board reads as broken.
+    check("the team it named holds exactly what it was given",
+      teams.find((team) => team.id === "pt")?.seats.length === 2,
+      String(teams.find((team) => team.id === "pt")?.seats.length));
+    check("a team it said nothing about keeps the template",
+      teams
+        .filter((team) => team.id !== "pt")
+        .every((team) => team.seats.length === 5));
 
     const [{ n: seatRows } = { n: 0 }] = (await db
       .select({ n: sql<number>`count(*)::int` })

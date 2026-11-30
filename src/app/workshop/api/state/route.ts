@@ -9,6 +9,7 @@ import {
   settleExpiredState,
 } from "@/lib/workshop/session";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
+import { getChapterTeams } from "@/lib/workshop/seats";
 
 export const dynamic = "force-dynamic";
 
@@ -20,12 +21,14 @@ export const dynamic = "force-dynamic";
  * needs reconnect logic nobody tests until it fails at 06:50.
  */
 export async function GET() {
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await getRequestChapterId();
+  const session = await getLiveSession(chapterId);
+  const teams = await getChapterTeams(chapterId);
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
 
   const [board, participants] = await Promise.all([
-    getBoardSnapshot(session.id),
+    getBoardSnapshot(session.id, teams),
     listParticipants(session.id),
   ]);
   const revealed = resolved.state === "ended" || resolved.state === "slide1" || resolved.state === "slide2";

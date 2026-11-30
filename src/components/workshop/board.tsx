@@ -12,7 +12,7 @@ import { Odometer } from "@/components/workshop/odometer";
 import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
 import {
   NAMES_PER_SEAT,
-  TEAM_TARGET,
+  teamTargetFor,
   getTeam,
   type WorkshopConstants,
 } from "@/lib/workshop/config";
@@ -201,7 +201,11 @@ export function Board({
 
       <div className="workshop-board-cols">
         {teams.map((team) => {
-          const seats = snapshot.seats[team.id] ?? [0, 0, 0, 0, 0];
+          const seats = snapshot.seats[team.id] ?? team.seats.map(() => 0);
+          // This team's own target, not a fixed four teams of five: a
+          // chapter with six seats in a team can never fill a bar sized
+          // for five, and one with three fills it before it is done.
+          const target = teamTargetFor(team);
           const filled = seats.reduce((a, b) => a + b, 0);
           const points = snapshot.points[team.id] ?? 0;
           const leads = leaderPoints > 0 && points === leaderPoints;
@@ -238,7 +242,7 @@ export function Board({
 
               <div className="workshop-board-bar">
                 <motion.b
-                  animate={{ width: `${(filled / TEAM_TARGET) * 100}%` }}
+                  animate={{ width: `${(filled / target) * 100}%` }}
                   transition={
                     reduced ? { duration: 0 } : { type: "spring", stiffness: 160, damping: 26 }
                   }
@@ -246,7 +250,7 @@ export function Board({
                 />
               </div>
               <p className="workshop-board-progress">
-                {filled} / {TEAM_TARGET} seats filled
+                {filled} / {target} seats filled
               </p>
 
               <div className="workshop-board-slots">

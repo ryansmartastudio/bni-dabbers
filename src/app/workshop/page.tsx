@@ -4,6 +4,7 @@ import { getBoardSnapshot } from "@/lib/workshop/contacts";
 import { getWorkshopRoster } from "@/lib/workshop/roster";
 import { getLiveSession, resolveState, settleExpiredState } from "@/lib/workshop/session";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
+import { getChapterTeams } from "@/lib/workshop/seats";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +13,13 @@ export const metadata = {
 };
 
 export default async function WorkshopMemberPage() {
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await getRequestChapterId();
+  const session = await getLiveSession(chapterId);
+  const teams = await getChapterTeams(chapterId);
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
   const [board, roster] = await Promise.all([
-    getBoardSnapshot(session.id),
+    getBoardSnapshot(session.id, teams),
     getWorkshopRoster(await getRequestChapterId()),
   ]);
 

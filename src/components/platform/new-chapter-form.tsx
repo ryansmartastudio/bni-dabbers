@@ -3,8 +3,10 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { createChapterAction, type ChapterFormValues } from "@/actions/platform";
+import { ImageUpload } from "@/components/ui/image-upload";
+import { memberCsvTemplate } from "@/lib/platform/member-csv";
 import { chapterCrmHost, chapterWorkshopHost, chapterSlugProblem } from "@/lib/chapter-host";
-import type { Team } from "@/lib/workshop/config";
+import { MAX_SEATS_PER_TEAM, type Team } from "@/lib/workshop/config";
 
 /**
  * Adding a chapter.
@@ -31,15 +33,14 @@ export function NewChapterForm({ template }: { template: Team[] }) {
     tyfcbAmount: "",
     membersCsv: "",
   });
-  const [seats, setSeats] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    for (const team of template) {
-      team.seats.forEach((seat, index) => {
-        initial[`${team.id}:${index}`] = seat;
-      });
-    }
+  // A list per team, not a fixed grid: chapters have different numbers of
+  // seats open, and the twenty here are only a starting point.
+  const [seats, setSeats] = useState<Record<string, string[]>>(() => {
+    const initial: Record<string, string[]> = {};
+    for (const team of template) initial[team.id] = [...team.seats];
     return initial;
   });
+  const [csvName, setCsvName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ slug: string; secret: string; members: number } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -212,13 +213,14 @@ export function NewChapterForm({ template }: { template: Team[] }) {
             className={inputClass}
           />
         </Field>
-        <Field label="Logo URL" hint="Optional. Shown on their board and poster.">
-          <input
-            value={values.chapterLogoUrl}
-            onChange={(event) => set("chapterLogoUrl", event.target.value)}
-            className={inputClass}
-          />
-        </Field>
+        <ImageUpload
+          label="Chapter logo"
+          description="Optional. Shown on their board and printed poster. PNG or SVG with a transparent background works best."
+          value={values.chapterLogoUrl}
+          onChange={(url) => set("chapterLogoUrl", url)}
+          folder="logos/chapter"
+          aspect="square"
+        />
       </Section>
 
       <Section
@@ -226,31 +228,68 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         note="Pre-filled with Dabbers' twenty as a starting point. Rename any that do not match — the pipeline map files a visitor's trade by these names."
       >
         <div className="space-y-4">
-          {template.map((team) => (
-            <div key={team.id}>
-              <p
-                className="text-[11px] font-bold uppercase tracking-[0.08em]"
-                style={{ color: team.accent }}
-              >
-                {team.name}
-              </p>
-              <div className="mt-1.5 space-y-1.5">
-                {team.seats.map((_, index) => (
-                  <input
-                    key={`${team.id}:${index}`}
-                    value={seats[`${team.id}:${index}`] ?? ""}
-                    onChange={(event) =>
-                      setSeats((previous) => ({
-                        ...previous,
-                        [`${team.id}:${index}`]: event.target.value,
-                      }))
-                    }
-                    className={inputClass}
-                  />
-                ))}
+          {template.map((team) => {
+            const rows = seats[team.id] ?? [];
+            return (
+              <div key={team.id}>
+                <p
+                  className="text-[11px] font-bold uppercase tracking-[0.08em]"
+                  style={{ color: team.accent }}
+                >
+                  {team.name}
+                  <span className="ml-2 font-semibold text-muted">
+                    {rows.length} {rows.length === 1 ? "seat" : "seats"}
+                  </span>
+                </p>
+                <div className="mt-1.5 space-y-1.5">
+                  {rows.map((seat, index) => (
+                    <div key={`${team.id}:${index}`} className="flex gap-1.5">
+                      <input
+                        value={seat}
+                        onChange={(event) =>
+                          setSeats((previous) => ({
+                            ...previous,
+                            [team.id]: (previous[team.id] ?? []).map((value, at) =>
+                              at === index ? event.target.value : value,
+                            ),
+                          }))
+                        }
+                        className={inputClass}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${seat || "this seat"}`}
+                        onClick={() =>
+                          setSeats((previous) => ({
+                            ...previous,
+                            [team.id]: (previous[team.id] ?? []).filter(
+                              (_, at) => at !== index,
+                            ),
+                          }))
+                        }
+                        className="shrink-0 rounded-xl border border-border px-3 text-sm font-bold text-muted transition hover:text-bni"
+                      >
+                        &minus;
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  disabled={rows.length >= MAX_SEATS_PER_TEAM}
+                  onClick={() =>
+                    setSeats((previous) => ({
+                      ...previous,
+                      [team.id]: [...(previous[team.id] ?? []), ""],
+                    }))
+                  }
+                  className="mt-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-bold text-foreground disabled:opacity-50"
+                >
+                  Add a seat
+                </button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </Section>
 
@@ -258,13 +297,50 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         title="Their members"
         note="Paste from a spreadsheet. A header row of Name, Email, Company, Seat is enough; Phone and Power team are optional."
       >
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="cursor-pointer rounded-xl border border-border px-3 py-2 text-sm font-semibold text-foreground">
+            Choose a CSV
+            <input
+              type="file"
+              accept=".csv,text/csv,text/plain"
+              className="hidden"
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                setCsvName(file.name);
+                set("membersCsv", await file.text());
+                // Lets the same file be picked again after a correction.
+                event.target.value = "";
+              }}
+            />
+          </label>
+          <a
+            href={`data:text/csv;charset=utf-8,${encodeURIComponent(memberCsvTemplate())}`}
+            download="chapter-members-template.csv"
+            className="text-sm font-semibold text-foreground underline underline-offset-2"
+          >
+            Download the template
+          </a>
+          {csvName ? (
+            <span className="text-xs text-muted">{csvName}</span>
+          ) : null}
+        </div>
         <textarea
           value={values.membersCsv}
-          onChange={(event) => set("membersCsv", event.target.value)}
+          onChange={(event) => {
+            setCsvName(null);
+            set("membersCsv", event.target.value);
+          }}
           rows={8}
           placeholder={"Name,Email,Company,Seat\nJane Smith,jane@example.co.uk,Smith Ltd,Accountant"}
           className={`${inputClass} font-mono text-xs`}
         />
+        {/* The file simply fills the box. Seeing what was read beats a file
+            name and a promise, and a wrong column is obvious at a glance. */}
+        <p className="text-xs text-muted">
+          A chosen file fills the box above, so you can see what was read
+          before anything is created.
+        </p>
       </Section>
 
       {error ? (

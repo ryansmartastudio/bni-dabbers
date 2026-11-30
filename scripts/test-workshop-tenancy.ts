@@ -38,12 +38,14 @@ import {
 } from "../src/lib/workshop/admin";
 import {
   createChapterSeats,
+  deleteChapterSeats,
   getChapterTeams,
   renameSeat,
 } from "../src/lib/workshop/seats";
 import { buildSeatIndex, seatTeamFor } from "../src/lib/crm/map-adapter";
 import { getWorkshopRoster } from "../src/lib/workshop/roster";
-import { TEAMS } from "../src/lib/workshop/config";
+import { MAX_SEATS_PER_TEAM, TEAMS, teamTargetFor } from "../src/lib/workshop/config";
+import { getBoardSnapshot, validateInput } from "../src/lib/workshop/contacts";
 
 let pass = 0, fail = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -199,6 +201,61 @@ async function main() {
       bravoTeams[0]?.seats[0] === TEAMS[0]?.seats[0]);
     check("the other nineteen are untouched",
       alphaTeams.flatMap((t) => t.seats).length === 20);
+
+    console.log("\nA chapter sets how many seats it has");
+    // Chapters do not all have four neat teams of five open. The 4x5 shape
+    // was a template, and it used to be a law.
+    await deleteChapterSeats(bravo);
+    await createChapterSeats(bravo, [
+      { teamId: "pt", seatIndex: 0, name: "Scaffolder" },
+      { teamId: "pt", seatIndex: 1, name: "Groundworker" },
+      { teamId: "pt", seatIndex: 2, name: "Steel fabricator" },
+      { teamId: "hl", seatIndex: 0, name: "Celebrant" },
+    ]);
+    const lean = await getChapterTeams(bravo);
+    const pt = lean.find((team) => team.id === "pt")!;
+    const hl = lean.find((team) => team.id === "hl")!;
+    check("a team can have three seats", pt.seats.length === 3, String(pt.seats.length));
+    check("and another can have one", hl.seats.length === 1, String(hl.seats.length));
+    check("the names are the chapter's own",
+      pt.seats[2] === "Steel fabricator", String(pt.seats[2]));
+    // The target follows the seats, or the board shows a bar that can never
+    // fill and a count nobody can reach.
+    check("the team's target follows its seats",
+      teamTargetFor(pt) === 3 * 4 && teamTargetFor(hl) === 1 * 4,
+      `${teamTargetFor(pt)} / ${teamTargetFor(hl)}`);
+
+    console.log("\nA seat the chapter does not have is refused");
+    const base = {
+      contactName: "Someone New", company: "Co", category: "Scaffolding",
+      phone: "", email: "", website: "", notes: "",
+      submitterName: "bravo Tester", submitterTeam: "pt" as const,
+      seatTeam: "pt" as const,
+    };
+    check("a seat it has is accepted",
+      validateInput({ ...base, seatIndex: 2 }, lean).ok);
+    // Seat 3 exists in the template but not in this chapter.
+    check("a seat it does not have is refused",
+      !validateInput({ ...base, seatIndex: 3 }, lean).ok);
+    check("and the refusal is about the seat",
+      (() => {
+        const result = validateInput({ ...base, seatIndex: 3 }, lean);
+        return !result.ok && result.error.toLowerCase().includes("seat");
+      })());
+    check("the same seat is fine for a chapter that has it",
+      validateInput({ ...base, seatIndex: 3 }, TEAMS).ok);
+
+    const snapshot = await getBoardSnapshot(liveBravo.id, lean);
+    check("the board is sized to the chapter's seats",
+      snapshot.seats.pt?.length === 3 && snapshot.seats.hl?.length === 1,
+      JSON.stringify({ pt: snapshot.seats.pt?.length, hl: snapshot.seats.hl?.length }));
+
+    check("a chapter cannot hold more than the maximum",
+      MAX_SEATS_PER_TEAM >= 5 && !(await renameSeat(bravo, "pt", MAX_SEATS_PER_TEAM, "Too far")));
+
+    // Put the template back so the checks below read against known seats.
+    await deleteChapterSeats(bravo);
+    await createChapterSeats(bravo);
 
     console.log("\nThe CRM map files a trade by ITS chapter's seats");
     const alphaIndex = buildSeatIndex(alphaTeams);

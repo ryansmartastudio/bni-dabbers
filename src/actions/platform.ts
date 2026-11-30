@@ -7,7 +7,7 @@ import {
   type CreateResult,
   type NewChapter,
 } from "@/lib/platform/create-chapter";
-import { isTeamId, type TeamId } from "@/lib/workshop/config";
+import { MAX_SEATS_PER_TEAM, isTeamId, type TeamId } from "@/lib/workshop/config";
 import { readMemberCsv } from "@/lib/platform/member-csv";
 
 /**
@@ -29,8 +29,8 @@ export type ChapterFormValues = {
   websiteUrl: string;
   chapterLogoUrl: string;
   tyfcbAmount: string;
-  /** Twenty seat names keyed "pt:0" … "mv:4". */
-  seats: Record<string, string>;
+  /** Each team's seat names, in order. Teams may have different counts. */
+  seats: Record<string, string[]>;
   /** Pasted or uploaded CSV of members. */
   membersCsv: string;
 };
@@ -43,13 +43,20 @@ export async function createChapterAction(
   const parsedMembers = readMemberCsv(values.membersCsv);
   if (!parsedMembers.ok) return { ok: false, error: parsedMembers.error };
 
+  // Blank rows are dropped and the rest are renumbered from zero, so a seat
+  // removed from the middle does not leave a hole in the board.
   const seats: NewChapter["seats"] = Object.entries(values.seats ?? {}).flatMap(
-    ([key, name]) => {
-      const [teamId, index] = key.split(":");
-      const seatIndex = Number(index);
-      if (!teamId || !isTeamId(teamId) || !Number.isInteger(seatIndex)) return [];
-      if (!name || name.trim() === "") return [];
-      return [{ teamId: teamId as TeamId, seatIndex, name: name.trim() }];
+    ([teamId, names]) => {
+      if (!isTeamId(teamId) || !Array.isArray(names)) return [];
+      return names
+        .map((name) => name.trim())
+        .filter((name) => name !== "")
+        .slice(0, MAX_SEATS_PER_TEAM)
+        .map((name, seatIndex) => ({
+          teamId: teamId as TeamId,
+          seatIndex,
+          name,
+        }));
     },
   );
 
