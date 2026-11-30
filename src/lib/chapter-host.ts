@@ -56,13 +56,19 @@ const LEGACY_WORKSHOP_HOST = (
  * once its links are in people's inboxes.
  */
 const RESERVED_LABELS = new Set([
+  // Clerk's own hosts. They are CNAMEs to Clerk's infrastructure, so they
+  // never reach this app while the records exist -- but a chapter holding
+  // the slug would make removing or mistyping one of those records a
+  // confusing outage rather than an obvious one.
+  "accounts",
+  "clerk",
+  "clkmail",
   "admin",
   "api",
   "app",
   "assets",
   "blog",
   "cdn",
-  "clerk",
   "crm",
   "dev",
   "ftp",

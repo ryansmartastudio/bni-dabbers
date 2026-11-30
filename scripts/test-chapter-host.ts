@@ -121,6 +121,11 @@ check("a dot", !isValidChapterSlug("bni.crewe"));
 check("a slug ending in -crm", !isValidChapterSlug("foo-crm"));
 check("every reserved label", ["admin", "www", "api", "crm", "mail"]
   .every((word) => !isValidChapterSlug(word)));
+// Clerk's own hosts, which are CNAMEs to its infrastructure. A chapter
+// holding one of these slugs would turn a mistyped DNS record into a
+// confusing outage instead of an obvious one.
+check("and Clerk's own hosts", ["accounts", "clerk", "clkmail"]
+  .every((word) => !isValidChapterSlug(word)));
 check("a good slug passes", isValidChapterSlug("cheshire-east-2"));
 
 console.log("\nThe refusal says why");
