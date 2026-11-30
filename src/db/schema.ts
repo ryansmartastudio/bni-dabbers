@@ -170,6 +170,16 @@ export const chapterSettings = pgTable("chapter_settings", {
   tyfcbUpdatedAt: timestamp("tyfcb_updated_at", { withTimezone: true }),
   tyfcbSourceUrl: text("tyfcb_source_url"),
   tyfcbEnabled: boolean("tyfcb_enabled").default(true).notNull(),
+  /**
+   * The chapter's own PALMS figures, which the workshop's closing argument
+   * is built on. Nullable: a chapter that has not been given its own falls
+   * back to the shipped defaults, because a made-up zero would make the
+   * projection say the chapter is worth nothing.
+   */
+  visitorRate: numeric("visitor_rate"),
+  conversionRate: numeric("conversion_rate"),
+  referralsGivenPerMember: numeric("referrals_given_per_member"),
+  referralsReceivedPerMember: numeric("referrals_received_per_member"),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

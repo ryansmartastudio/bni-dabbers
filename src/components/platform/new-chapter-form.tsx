@@ -31,6 +31,10 @@ export function NewChapterForm({ template }: { template: Team[] }) {
     websiteUrl: "",
     chapterLogoUrl: "",
     tyfcbAmount: "",
+    visitorRate: "",
+    conversionRate: "",
+    referralsGivenPerMember: "",
+    referralsReceivedPerMember: "",
     membersCsv: "",
   });
   // A list per team, not a fixed grid: chapters have different numbers of
@@ -202,7 +206,7 @@ export function NewChapterForm({ template }: { template: Team[] }) {
 
       <Section
         title="Their numbers"
-        note="Typed in, not synced. New chapters have no BNI Connect link here."
+        note="From their own PALMS. The workshop's closing argument is built entirely on these, so a chapter that knows its figures should give them — anything left blank falls back to Dabbers'."
       >
         <Field label="Referred business, last 12 months" hint="Optional. Just the number.">
           <input
@@ -213,6 +217,54 @@ export function NewChapterForm({ template }: { template: Team[] }) {
             className={inputClass}
           />
         </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Visitor rate"
+            hint="Visitors per member, per year. 0.25 is one each in four years."
+          >
+            <input
+              value={values.visitorRate}
+              onChange={(event) => set("visitorRate", event.target.value)}
+              placeholder="0.25"
+              inputMode="decimal"
+              className={inputClass}
+            />
+          </Field>
+          <Field
+            label="Conversion rate"
+            hint="Visitors who join. 0.283 is roughly one in four."
+          >
+            <input
+              value={values.conversionRate}
+              onChange={(event) => set("conversionRate", event.target.value)}
+              placeholder="0.283"
+              inputMode="decimal"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Referrals given" hint="Per member, per month.">
+            <input
+              value={values.referralsGivenPerMember}
+              onChange={(event) =>
+                set("referralsGivenPerMember", event.target.value)
+              }
+              placeholder="4.6"
+              inputMode="decimal"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Referrals received" hint="Per member, per month.">
+            <input
+              value={values.referralsReceivedPerMember}
+              onChange={(event) =>
+                set("referralsReceivedPerMember", event.target.value)
+              }
+              placeholder="4.8"
+              inputMode="decimal"
+              className={inputClass}
+            />
+          </Field>
+        </div>
         <ImageUpload
           label="Chapter logo"
           description="Optional. Shown on their board and printed poster. PNG or SVG with a transparent background works best."

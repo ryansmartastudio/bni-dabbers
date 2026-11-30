@@ -19,6 +19,8 @@ import { readMemberCsv } from "../src/lib/platform/member-csv";
 import { isValidAdminSecretFor } from "../src/lib/workshop/admin";
 import { getChapterTeams } from "../src/lib/workshop/seats";
 import { getChapterSettingsFor } from "../src/lib/settings";
+import { getProjectionInputs } from "../src/lib/crm/projections";
+import { DEFAULT_CONSTANTS } from "../src/lib/workshop/config";
 
 let pass = 0, fail = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -114,6 +116,9 @@ async function main() {
     meetingStart: "07:00",
     meetingEnd: "08:30",
     tyfcbAmount: "1250000",
+    visitorRate: "0.4",
+    conversionRate: "0.5",
+    referralsGivenPerMember: "6",
     seats: [
       { teamId: "pt", seatIndex: 0, name: "Scaffolder" },
       { teamId: "pt", seatIndex: 1, name: "Groundworker" },
@@ -141,6 +146,32 @@ async function main() {
     // the sync, not fall back to another chapter's total.
     check("and it has no sync URL to inherit somebody else's total",
       settings.tyfcbSourceUrl === null, String(settings.tyfcbSourceUrl));
+
+    console.log("\nIts own PALMS figures, not this chapter's");
+    check("the visitor rate is its own", Number(settings.visitorRate) === 0.4);
+    check("so is the conversion rate", Number(settings.conversionRate) === 0.5);
+    check("and the referrals given", Number(settings.referralsGivenPerMember) === 6);
+    // Left blank, so it falls back rather than becoming zero -- a zero would
+    // tell the chapter its members receive no referrals at all.
+    check("one left blank is null, not zero",
+      settings.referralsReceivedPerMember === null,
+      String(settings.referralsReceivedPerMember));
+
+    const projection = await getProjectionInputs(created.chapterId);
+    check("the projection uses its visitor rate",
+      projection.constants.visitorRate === 0.4,
+      String(projection.constants.visitorRate));
+    check("and its conversion rate",
+      projection.constants.conversionRate === 0.5);
+    check("the blank one falls back to the default, not to zero",
+      projection.constants.referralsReceivedPerMemberMonth ===
+        DEFAULT_CONSTANTS.referralsReceivedPerMemberMonth,
+      String(projection.constants.referralsReceivedPerMemberMonth));
+    // The whole point: this chapter's closing slide must not argue from
+    // another chapter's returns.
+    check("and none of it is this deployment's chapter's rate",
+      projection.constants.visitorRate !== DEFAULT_CONSTANTS.visitorRate &&
+      projection.constants.conversionRate !== DEFAULT_CONSTANTS.conversionRate);
 
     const teams = await getChapterTeams(created.chapterId);
     check("the seats it named are its own",

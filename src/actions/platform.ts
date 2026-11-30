@@ -29,6 +29,10 @@ export type ChapterFormValues = {
   websiteUrl: string;
   chapterLogoUrl: string;
   tyfcbAmount: string;
+  visitorRate: string;
+  conversionRate: string;
+  referralsGivenPerMember: string;
+  referralsReceivedPerMember: string;
   /** Each team's seat names, in order. Teams may have different counts. */
   seats: Record<string, string[]>;
   /** Pasted or uploaded CSV of members. */
@@ -71,6 +75,10 @@ export async function createChapterAction(
     websiteUrl: values.websiteUrl,
     chapterLogoUrl: values.chapterLogoUrl.trim() || null,
     tyfcbAmount: values.tyfcbAmount.trim() || null,
+    visitorRate: values.visitorRate.trim() || null,
+    conversionRate: values.conversionRate.trim() || null,
+    referralsGivenPerMember: values.referralsGivenPerMember.trim() || null,
+    referralsReceivedPerMember: values.referralsReceivedPerMember.trim() || null,
     seats: seats.length > 0 ? seats : undefined,
     members: parsedMembers.rows,
   });

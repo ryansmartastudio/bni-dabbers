@@ -11,6 +11,8 @@ import {
   ROUND_DURATIONS,
   type WorkshopConstants,
 } from "@/lib/workshop/config";
+import { chapterRates } from "@/lib/crm/projections";
+import { getChapterSettingsFor } from "@/lib/settings";
 
 export type WorkshopState =
   | "waiting"
@@ -78,6 +80,10 @@ export async function getLiveSession(
       chapterId,
       round1Seconds: ROUND_DURATIONS.round1,
       round2Seconds: ROUND_DURATIONS.round2,
+      // Seeded from the chapter's own PALMS figures. Without this a new
+      // chapter's first workshop would close by arguing from the shipped
+      // defaults, which describe one particular chapter's returns.
+      constants: await chapterConstants(chapterId),
     });
   } catch {
     // Someone else won the race; the unique index on is_live rejected ours.
@@ -86,6 +92,24 @@ export async function getLiveSession(
   const settled = await newestLiveSession(chapterId);
   if (!settled) throw new Error("Could not create a workshop session.");
   return settled;
+}
+
+/**
+ * A chapter's figures, for a session that is about to exist.
+ *
+ * Falls back to nothing rather than failing: a chapter can reach its
+ * workshop before somebody has finished filling in its settings, and a
+ * missing figure should mean "use the default", not "no workshop tonight".
+ */
+async function chapterConstants(
+  chapterId: string,
+): Promise<Partial<WorkshopConstants>> {
+  try {
+    const settings = await getChapterSettingsFor(chapterId);
+    return chapterRates(settings);
+  } catch {
+    return {};
+  }
 }
 
 export type TimedState = {

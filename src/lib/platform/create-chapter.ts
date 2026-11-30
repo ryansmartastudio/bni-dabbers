@@ -47,6 +47,15 @@ export type NewChapter = {
   members?: NewMember[];
   /** Typed in, since new chapters do not sync from BNI Connect. */
   tyfcbAmount?: string | null;
+  /**
+   * The chapter's own PALMS figures. Left out, they fall back to the shipped
+   * defaults -- which describe one particular chapter, so a chapter that
+   * knows its own numbers should always give them.
+   */
+  visitorRate?: string | null;
+  conversionRate?: string | null;
+  referralsGivenPerMember?: string | null;
+  referralsReceivedPerMember?: string | null;
 };
 
 export type CreateResult =
@@ -95,6 +104,10 @@ export async function createChapter(input: NewChapter): Promise<CreateResult> {
       websiteUrl: input.websiteUrl?.trim() || "",
       chapterLogoUrl: input.chapterLogoUrl ?? null,
       tyfcbAmount: input.tyfcbAmount ?? null,
+      visitorRate: input.visitorRate ?? null,
+      conversionRate: input.conversionRate ?? null,
+      referralsGivenPerMember: input.referralsGivenPerMember ?? null,
+      referralsReceivedPerMember: input.referralsReceivedPerMember ?? null,
       // Nothing to sync from: the figure is typed in, and a blank source URL
       // means the nightly job skips this chapter rather than fetching
       // somebody else's total.
