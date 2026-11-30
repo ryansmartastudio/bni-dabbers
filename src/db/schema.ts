@@ -57,9 +57,14 @@ export const chapters = pgTable("chapters", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),
-  // workshopAdminSecretHash is declared here only once 0022 has run against
-  // production: Drizzle names every column explicitly, so declaring it early
-  // breaks every read of this table.
+  /**
+   * sha256 of this chapter's workshop admin secret, never the secret itself.
+   *
+   * It travels in a URL path and gets pasted into messages, so the database
+   * should not be a second place it can leak from -- the same reasoning as
+   * the reminder tokens. Null means the chapter has none set yet.
+   */
+  workshopAdminSecretHash: text("workshop_admin_secret_hash"),
 });
 
 export const members = pgTable("members", {

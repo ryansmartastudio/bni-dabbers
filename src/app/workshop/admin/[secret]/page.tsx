@@ -5,7 +5,7 @@ import { AdminPanel } from "@/components/workshop/admin-panel";
 import { AdminTabs, type AdminTabId } from "@/components/workshop/admin-tabs";
 import { SessionHistory } from "@/components/workshop/session-history";
 import { getWorkshopJoinUrl, isWorkshopHost } from "@/lib/workshop";
-import { isValidAdminSecret } from "@/lib/workshop/admin";
+import { isValidAdminSecretFor } from "@/lib/workshop/admin";
 import { MILESTONE_EVERY } from "@/lib/workshop/config";
 import { getBoardSnapshot } from "@/lib/workshop/contacts";
 import {
@@ -32,7 +32,8 @@ export default async function WorkshopAdminPage({
 
   // A wrong secret is a 404, not a 403: nothing here should confirm that an
   // admin page exists at this path.
-  if (!isValidAdminSecret(secret)) notFound();
+  const chapterId = await getRequestChapterId();
+  if (!(await isValidAdminSecretFor(chapterId, secret))) notFound();
 
   // On the subdomain the proxy strips the /workshop segment; on the main-domain
   // fallback it does not. Links have to agree with whichever host this was

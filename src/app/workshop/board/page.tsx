@@ -1,7 +1,7 @@
 import { getRequestChapterId } from "@/lib/chapter-request";
 import { Board } from "@/components/workshop/board";
 import { getWorkshopJoinUrl, getWorkshopPortalUrl } from "@/lib/workshop";
-import { isValidAdminSecret } from "@/lib/workshop/admin";
+import { isValidAdminSecretFor } from "@/lib/workshop/admin";
 import { MILESTONE_EVERY } from "@/lib/workshop/config";
 import { getBoardSnapshot } from "@/lib/workshop/contacts";
 import { listParticipants } from "@/lib/workshop/participants";
@@ -26,7 +26,10 @@ export default async function WorkshopBoardPage({
   const query = await searchParams;
   // The projector laptop drives the session when opened with the admin key.
   const key = typeof query.key === "string" ? query.key : "";
-  const controlSecret = isValidAdminSecret(key) ? key : null;
+  const chapterId = await getRequestChapterId();
+  const controlSecret = (await isValidAdminSecretFor(chapterId, key))
+    ? key
+    : null;
 
   const session = await getLiveSession(await getRequestChapterId());
   const resolved = resolveState(session);

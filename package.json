@@ -39,7 +39,9 @@
     "test:chapter-host": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-chapter-host.ts",
     "db:migrate-0021": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0021.ts",
     "db:check-0021": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/check-migration-0021.ts",
-    "test:workshop-tenancy": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-workshop-tenancy.ts"
+    "test:workshop-tenancy": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-workshop-tenancy.ts",
+    "db:migrate-0022": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0022.ts",
+    "workshop:secret": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/set-workshop-secret.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.37",

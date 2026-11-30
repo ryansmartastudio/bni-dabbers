@@ -31,6 +31,11 @@ import {
   resolvePortalSessionId,
 } from "../src/lib/workshop/portal";
 import { createChapterSettings } from "../src/lib/settings";
+import {
+  hashAdminSecret,
+  isValidAdminSecretFor,
+  setWorkshopAdminSecret,
+} from "../src/lib/workshop/admin";
 
 let pass = 0, fail = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -166,6 +171,60 @@ async function main() {
       alphaBlocked.includes("alpha Tester"));
     check("bravo's member is not in alpha's list",
       !alphaBlocked.includes("bravo Tester"));
+
+    console.log("\nThe workshop admin secret");
+    const alphaSecret = "alpha-secret-0123456789";
+    const bravoSecret = "bravo-secret-9876543210";
+    check("a secret shorter than 16 characters is refused",
+      (await setWorkshopAdminSecret(alpha, "tooshort")) === false);
+    check("a long enough one is accepted",
+      (await setWorkshopAdminSecret(alpha, alphaSecret)) === true);
+    await setWorkshopAdminSecret(bravo, bravoSecret);
+
+    check("alpha's secret opens alpha",
+      (await isValidAdminSecretFor(alpha, alphaSecret)) === true);
+    // The one that matters. One value used to open every chapter's board,
+    // export every chapter's contacts and reach a delete that spanned them.
+    check("alpha's secret does NOT open bravo",
+      (await isValidAdminSecretFor(bravo, alphaSecret)) === false);
+    check("bravo's secret does NOT open alpha",
+      (await isValidAdminSecretFor(alpha, bravoSecret)) === false);
+    check("a wrong secret opens nothing",
+      (await isValidAdminSecretFor(alpha, "wrong-secret-0123456789")) === false);
+    check("an empty secret opens nothing",
+      (await isValidAdminSecretFor(alpha, "")) === false &&
+      (await isValidAdminSecretFor(alpha, null)) === false);
+
+    const [stored] = await db
+      .select({ hash: chapters.workshopAdminSecretHash })
+      .from(chapters)
+      .where(eq(chapters.id, alpha));
+    check("only the hash is stored, never the secret",
+      stored?.hash !== alphaSecret && stored?.hash === hashAdminSecret(alphaSecret),
+      String(stored?.hash));
+    check("and it looks like a sha256",
+      /^[0-9a-f]{64}$/.test(stored?.hash ?? ""));
+
+    console.log("\nThe old environment secret");
+    // Kept working for the chapter this deployment's site belongs to, so the
+    // bookmarked link and the printed QR poster survive the change -- and for
+    // nobody else, which is the whole point.
+    process.env.WORKSHOP_ADMIN_SECRET = "legacy-environment-secret";
+    const siteChapter = await getChapterBySlug(SITE_CHAPTER_SLUG);
+    check("it still opens this deployment's own chapter",
+      siteChapter
+        ? (await isValidAdminSecretFor(siteChapter.id, "legacy-environment-secret")) === true
+        : false);
+    check("it opens no other chapter",
+      (await isValidAdminSecretFor(bravo, "legacy-environment-secret")) === false);
+    // A chapter WITH its own secret ignores the environment entirely, so
+    // setting one is how the old shared value gets retired.
+    await setWorkshopAdminSecret(bravo, bravoSecret);
+    check("a chapter with its own secret ignores the environment",
+      (await isValidAdminSecretFor(bravo, "legacy-environment-secret")) === false);
+    delete process.env.WORKSHOP_ADMIN_SECRET;
+    check("with no environment secret, a chapter without one opens to nothing",
+      (await isValidAdminSecretFor(siteChapter!.id, "legacy-environment-secret")) === false);
 
     console.log("\nDeleting one chapter's workshop leaves the other alone");
     await db

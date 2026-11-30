@@ -2,7 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import { getWorkshopJoinUrl } from "@/lib/workshop";
 import { PICKER_CHECK_PATH } from "@/lib/workshop/picker-setup";
 import { generateQrDataUrl } from "@/lib/qr";
-import { isValidAdminSecret } from "@/lib/workshop/admin";
+import { isValidAdminSecretFor } from "@/lib/workshop/admin";
 import { getRequestChapterId } from "@/lib/chapter-request";
 import { getChapterBranding } from "@/lib/settings";
 import "@/pdf/fonts";
@@ -16,16 +16,13 @@ export async function GET(
   { params }: { params: Promise<{ secret: string }> },
 ) {
   const { secret } = await params;
-  if (!isValidAdminSecret(secret)) {
+  const chapterId = await getRequestChapterId();
+  if (!(await isValidAdminSecretFor(chapterId, secret))) {
     return new Response("Not found", { status: 404 });
   }
 
   const joinUrl = getWorkshopJoinUrl();
   const checkUrl = `${joinUrl}${PICKER_CHECK_PATH}`;
-  // Whose poster this is comes from the host it was asked for on. The admin
-  // secret cannot say: it is one global value, so it identifies nobody. That
-  // is the next thing to fix, and until it is, the host is the honest answer.
-  const chapterId = await getRequestChapterId();
   const [settings, qrDataUrl, checkQrDataUrl] = await Promise.all([
     getChapterBranding(chapterId),
     generateQrDataUrl(joinUrl, 900),

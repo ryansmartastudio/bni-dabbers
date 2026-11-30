@@ -7,7 +7,7 @@ import {
   workshopSessions,
   type WorkshopContact,
 } from "@/db/schema";
-import { isValidAdminSecret } from "@/lib/workshop/admin";
+import { isValidAdminSecretFor } from "@/lib/workshop/admin";
 import { OTHER_SEAT, TEAMS, getTeam } from "@/lib/workshop/config";
 import { getLiveSession } from "@/lib/workshop/session";
 
@@ -109,7 +109,8 @@ export async function GET(
   { params }: { params: Promise<{ secret: string }> },
 ) {
   const { secret } = await params;
-  if (!isValidAdminSecret(secret)) {
+  const chapterId = await getRequestChapterId();
+  if (!(await isValidAdminSecretFor(chapterId, secret))) {
     return new Response("Not found", { status: 404 });
   }
 

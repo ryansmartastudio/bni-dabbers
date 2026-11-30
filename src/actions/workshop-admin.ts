@@ -5,14 +5,33 @@ import { and, count, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { workshopContacts, workshopParticipants, workshopSessions } from "@/db/schema";
-import { requireAdminSecret } from "@/lib/workshop/admin";
+import { requireAdminSecretFor } from "@/lib/workshop/admin";
 import { ROUND_DURATIONS, type WorkshopConstants } from "@/lib/workshop/config";
 import { getLiveSession, resolveState, type WorkshopState } from "@/lib/workshop/session";
 
+/**
+ * Checks the secret against THIS chapter, and hands back the chapter.
+ *
+ * Both halves matter. A secret is only ever valid for one chapter now, and
+ * every action below needs to know which chapter it is acting on anyway --
+ * returning it here means no action can check one chapter's secret and then
+ * go and change another's data.
+ */
+async function requireWorkshopAdmin(secret: string): Promise<string> {
+  const chapterId = await getRequestChapterId();
+  await requireAdminSecretFor(chapterId, secret);
+  return chapterId;
+}
+
+
 type Result = { ok: boolean; error?: string };
 
-async function bump(sessionId: string, patch: Record<string, unknown>) {
-  const session = await getLiveSession(await getRequestChapterId());
+async function bump(
+  chapterId: string,
+  sessionId: string,
+  patch: Record<string, unknown>,
+) {
+  const session = await getLiveSession(chapterId);
   await db
     .update(workshopSessions)
     .set({ ...patch, version: session.version + 1, updatedAt: new Date() })
@@ -25,8 +44,8 @@ export async function setWorkshopState(
   secret: string,
   next: WorkshopState,
 ): Promise<Result> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
 
   const patch: Record<string, unknown> = { state: next };
   // Starting a round stamps the server clock; every client derives its
@@ -34,22 +53,22 @@ export async function setWorkshopState(
   if (next === "round1") patch.round1StartedAt = new Date();
   if (next === "round2") patch.round2StartedAt = new Date();
 
-  await bump(session.id, patch);
+  await bump(chapterId, session.id, patch);
   return { ok: true };
 }
 
 /** Ends whichever round is running, without waiting for the buzzer. */
 export async function endRoundEarly(secret: string): Promise<Result> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
   const resolved = resolveState(session);
 
   if (resolved.state === "round1") {
-    await bump(session.id, { state: "break" });
+    await bump(chapterId, session.id, { state: "break" });
     return { ok: true };
   }
   if (resolved.state === "round2") {
-    await bump(session.id, { state: "ended" });
+    await bump(chapterId, session.id, { state: "ended" });
     return { ok: true };
   }
   return { ok: false, error: "No round is running." };
@@ -59,9 +78,9 @@ export async function updateWorkshopConstants(
   secret: string,
   constants: Partial<WorkshopConstants>,
 ): Promise<Result> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
-  await bump(session.id, { constants });
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
+  await bump(chapterId, session.id, { constants });
   return { ok: true };
 }
 
@@ -70,12 +89,12 @@ export async function updateRoundLengths(
   round1Seconds: number,
   round2Seconds: number,
 ): Promise<Result> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
   const clamp = (n: number, fallback: number) =>
     Number.isFinite(n) && n >= 15 && n <= 3600 ? Math.round(n) : fallback;
 
-  await bump(session.id, {
+  await bump(chapterId, session.id, {
     round1Seconds: clamp(round1Seconds, ROUND_DURATIONS.round1),
     round2Seconds: clamp(round2Seconds, ROUND_DURATIONS.round2),
   });
@@ -120,8 +139,8 @@ async function handOverToFreshSession(session: {
 }
 
 export async function resetWorkshop(secret: string): Promise<Result> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
   await handOverToFreshSession(session);
 
   revalidatePath("/workshop/board");
@@ -135,12 +154,11 @@ export async function resetWorkshop(secret: string): Promise<Result> {
  * over themselves.
  */
 export async function deleteAllWorkshopData(secret: string): Promise<Result> {
-  requireAdminSecret(secret);
+  const chapterId = await requireWorkshopAdmin(secret);
   // Scoped to this chapter. It used to be three unqualified deletes, so one
   // chapter's admin pressing "delete all data" wiped every chapter's workshop
   // history. Contacts and participants go through the cascade on their
   // session, which is how they were always meant to be reached.
-  const chapterId = await getRequestChapterId();
   await db
     .delete(workshopSessions)
     .where(eq(workshopSessions.chapterId, chapterId));
@@ -173,8 +191,8 @@ export async function simulateWorkshopContact(
   secret: string,
   index: number,
 ): Promise<Result> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
   const resolved = resolveState(session);
   const round = resolved.state === "round1" ? 1 : resolved.state === "round2" ? 2 : null;
   if (!round) return { ok: false, error: "Start a round first." };
@@ -211,7 +229,7 @@ export async function simulateWorkshopContact(
 
   if (!result.ok) return { ok: false, error: result.error };
 
-  await bump(session.id, {});
+  await bump(chapterId, session.id, {});
   return { ok: true };
 }
 
@@ -226,15 +244,15 @@ export async function simulateWorkshopContact(
 export async function endWorkshopSession(
   secret: string,
 ): Promise<Result & { contacts?: number }> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
 
   const [row] = await db
     .select({ total: count() })
     .from(workshopContacts)
     .where(eq(workshopContacts.sessionId, session.id));
 
-  await bump(session.id, { state: "ended" });
+  await bump(chapterId, session.id, { state: "ended" });
   return { ok: true, contacts: row?.total ?? 0 };
 }
 
@@ -248,15 +266,15 @@ export async function setPortalPassword(
   secret: string,
   password: string,
 ): Promise<Result> {
-  requireAdminSecret(secret);
-  const session = await getLiveSession(await getRequestChapterId());
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
   const cleaned = password.trim().slice(0, 64);
 
   if (cleaned !== "" && cleaned.length < 4) {
     return { ok: false, error: "Use at least 4 characters." };
   }
 
-  await bump(session.id, { portalPassword: cleaned === "" ? null : cleaned });
+  await bump(chapterId, session.id, { portalPassword: cleaned === "" ? null : cleaned });
   return { ok: true };
 }
 
@@ -274,12 +292,11 @@ export async function deleteWorkshopSession(
   secret: string,
   sessionId: string,
 ): Promise<Result> {
-  requireAdminSecret(secret);
+  const chapterId = await requireWorkshopAdmin(secret);
   if (!UUID.test(sessionId)) return { ok: false, error: "That isn't a session id." };
 
   // Looked up within the chapter, so another chapter's session id is "not
   // found" rather than deleted.
-  const chapterId = await getRequestChapterId();
   const [row] = await db
     .select({ id: workshopSessions.id })
     .from(workshopSessions)
