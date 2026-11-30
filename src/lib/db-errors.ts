@@ -14,7 +14,25 @@ function getNestedMessage(error: unknown): string {
   return parts.join(" ");
 }
 
+/**
+ * "The database is not set up for this yet", said explicitly.
+ *
+ * Everything else in this file guesses from the wording of somebody else's
+ * error. When we are the ones throwing, we can simply say so, and the guess
+ * does not have to be made to cover us.
+ */
+export class DatabaseSetupError extends Error {
+  readonly isDatabaseSetupError = true;
+
+  constructor(message: string) {
+    super(message);
+    this.name = "DatabaseSetupError";
+  }
+}
+
 export function isDatabaseSetupError(error: unknown): boolean {
+  if (error instanceof DatabaseSetupError) return true;
+
   const message = getNestedMessage(error).toLowerCase();
 
   return (
