@@ -20,6 +20,11 @@ import { isValidAdminSecretFor } from "../src/lib/workshop/admin";
 import { getChapterTeams } from "../src/lib/workshop/seats";
 import { getChapterSettingsFor } from "../src/lib/settings";
 import { chapterUsesPowerTeams } from "../src/lib/workshop/power-teams";
+import {
+  rotateWorkshopSecret,
+  setChapterActive,
+  updateChapter,
+} from "../src/lib/platform/update-chapter";
 import { getWorkshopRoster } from "../src/lib/workshop/roster";
 import { validateInput } from "../src/lib/workshop/contacts";
 import { NO_TEAM } from "../src/lib/workshop/config";
@@ -267,6 +272,71 @@ async function main() {
     check("with its member count", listed?.members === 2);
     check("and is not flagged as unfinished",
       Boolean(listed?.hasSettings && listed?.hasSeats && listed?.hasSecret));
+
+    console.log("\nEditing it after the fact");
+    const edited = await updateChapter(created.chapterId, {
+      name: "Renamed Chapter",
+      venueName: "A Different Hall",
+      venueAddress: "Elsewhere",
+      meetingDay: "Friday",
+      meetingStart: "07:15",
+      meetingEnd: "08:45",
+      websiteUrl: "",
+      chapterLogoUrl: null,
+      powerTeamsEnabled: false,
+      tyfcbAmount: "999",
+      visitorRate: "0.9",
+      conversionRate: null,
+      referralsGivenPerMember: null,
+      referralsReceivedPerMember: null,
+      seats: [
+        { teamId: "pt", seatIndex: 0, name: "Thatcher" },
+        { teamId: "pt", seatIndex: 1, name: "Stonemason" },
+        { teamId: "hl", seatIndex: 0, name: "Florist" },
+      ],
+    });
+    check("the edit succeeds", edited.ok, edited.ok ? "" : edited.error);
+
+    const after = await getChapterSettingsFor(created.chapterId);
+    check("the name changed", after.chapterName === "Renamed Chapter");
+    check("so did the venue", after.venueName === "A Different Hall");
+    check("and the meeting day", after.meetingDay === "Friday");
+    check("a figure can be cleared", after.conversionRate === null,
+      String(after.conversionRate));
+    check("and another set", Number(after.visitorRate) === 0.9);
+    check("power teams can be switched off after creation",
+      (await chapterUsesPowerTeams(created.chapterId)) === false);
+
+    const afterTeams = await getChapterTeams(created.chapterId);
+    check("the seats are replaced, not merged",
+      afterTeams.find((t) => t.id === "pt")?.seats.join("|") ===
+        "Thatcher|Stonemason",
+      JSON.stringify(afterTeams.find((t) => t.id === "pt")?.seats));
+    // The chapter row's own name moves too, or the list still shows the old
+    // one while its settings say otherwise.
+    const renamed = (await listChapters()).find((row) => row.slug === slug);
+    check("the chapter list shows the new name",
+      renamed?.name === "Renamed Chapter", String(renamed?.name));
+
+    console.log("\nSwitching it off and on");
+    await setChapterActive(created.chapterId, false);
+    check("it reads as switched off",
+      (await listChapters()).find((r) => r.slug === slug)?.isActive === false);
+    // Nothing is deleted: that is the whole difference from removing it.
+    check("its members are still there",
+      (await listChapters()).find((r) => r.slug === slug)?.members === 2);
+    await setChapterActive(created.chapterId, true);
+    check("and it comes back on",
+      (await listChapters()).find((r) => r.slug === slug)?.isActive === true);
+
+    console.log("\nRotating the workshop link");
+    const rotated = await rotateWorkshopSecret(created.chapterId);
+    check("a new secret is issued", Boolean(rotated) && rotated!.length >= 16);
+    check("the new one opens the workshop",
+      (await isValidAdminSecretFor(created.chapterId, rotated!)) === true);
+    // The point of rotating: the old one must stop immediately.
+    check("and the old one no longer does",
+      (await isValidAdminSecretFor(created.chapterId, created.secret)) === false);
 
     console.log("\nA second one with the same slug");
     const again = await createChapter({

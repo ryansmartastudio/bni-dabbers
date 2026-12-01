@@ -68,7 +68,12 @@ export default async function PlatformPage() {
                 >
                   <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h2 className="text-base font-bold text-foreground">
-                      {chapter.name}
+                      <Link
+                        href={`/platform/${chapter.slug}`}
+                        className="underline-offset-2 hover:underline"
+                      >
+                        {chapter.name}
+                      </Link>
                     </h2>
                     <span className="text-xs font-semibold text-ink-muted">
                       {chapter.slug}

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "@/db";
 import { chapters, type Chapter } from "@/db/schema";
-import { CHAPTER_SLUG_HEADER, SITE_CHAPTER_SLUG } from "@/lib/chapter-host";
+import { SITE_CHAPTER_SLUG } from "@/lib/chapter-host";
 
 /**
  * Which chapter a request belongs to.

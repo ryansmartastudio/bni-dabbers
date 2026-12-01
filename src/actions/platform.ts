@@ -9,6 +9,12 @@ import {
 } from "@/lib/platform/create-chapter";
 import { MAX_SEATS_PER_TEAM, isTeamId, type TeamId } from "@/lib/workshop/config";
 import { readMemberCsv } from "@/lib/platform/member-csv";
+import {
+  rotateWorkshopSecret,
+  setChapterActive,
+  updateChapter,
+  type UpdateResult,
+} from "@/lib/platform/update-chapter";
 
 /**
  * Creating a chapter, from the form.
@@ -40,6 +46,29 @@ export type ChapterFormValues = {
   membersCsv: string;
 };
 
+/**
+ * Seat names from a form, as rows the database can hold.
+ *
+ * Blank rows are dropped and the rest renumbered from zero, so a seat
+ * removed from the middle does not leave a hole in the board.
+ */
+function seatsFromForm(
+  seats: Record<string, string[]> | undefined,
+): Array<{ teamId: TeamId; seatIndex: number; name: string }> {
+  return Object.entries(seats ?? {}).flatMap(([teamId, names]) => {
+    if (!isTeamId(teamId) || !Array.isArray(names)) return [];
+    return names
+      .map((name) => name.trim())
+      .filter((name) => name !== "")
+      .slice(0, MAX_SEATS_PER_TEAM)
+      .map((name, seatIndex) => ({
+        teamId: teamId as TeamId,
+        seatIndex,
+        name,
+      }));
+  });
+}
+
 export async function createChapterAction(
   values: ChapterFormValues,
 ): Promise<CreateResult> {
@@ -48,22 +77,7 @@ export async function createChapterAction(
   const parsedMembers = readMemberCsv(values.membersCsv);
   if (!parsedMembers.ok) return { ok: false, error: parsedMembers.error };
 
-  // Blank rows are dropped and the rest are renumbered from zero, so a seat
-  // removed from the middle does not leave a hole in the board.
-  const seats: NewChapter["seats"] = Object.entries(values.seats ?? {}).flatMap(
-    ([teamId, names]) => {
-      if (!isTeamId(teamId) || !Array.isArray(names)) return [];
-      return names
-        .map((name) => name.trim())
-        .filter((name) => name !== "")
-        .slice(0, MAX_SEATS_PER_TEAM)
-        .map((name, seatIndex) => ({
-          teamId: teamId as TeamId,
-          seatIndex,
-          name,
-        }));
-    },
-  );
+  const seats = seatsFromForm(values.seats);
 
   const result = await createChapter({
     name: values.name,
@@ -87,4 +101,71 @@ export async function createChapterAction(
 
   if (result.ok) revalidatePath("/platform");
   return result;
+}
+
+export type ChapterEditValues = {
+  chapterId: string;
+  name: string;
+  venueName: string;
+  venueAddress: string;
+  meetingDay: string;
+  meetingStart: string;
+  meetingEnd: string;
+  websiteUrl: string;
+  chapterLogoUrl: string;
+  powerTeamsEnabled: boolean;
+  tyfcbAmount: string;
+  visitorRate: string;
+  conversionRate: string;
+  referralsGivenPerMember: string;
+  referralsReceivedPerMember: string;
+  seats: Record<string, string[]>;
+};
+
+/** Saving an existing chapter. Guarded again, as every action must be. */
+export async function updateChapterAction(
+  values: ChapterEditValues,
+): Promise<UpdateResult> {
+  await requirePlatformAdmin();
+
+  const result = await updateChapter(values.chapterId, {
+    name: values.name,
+    venueName: values.venueName,
+    venueAddress: values.venueAddress,
+    meetingDay: values.meetingDay,
+    meetingStart: values.meetingStart,
+    meetingEnd: values.meetingEnd,
+    websiteUrl: values.websiteUrl,
+    chapterLogoUrl: values.chapterLogoUrl.trim() || null,
+    powerTeamsEnabled: values.powerTeamsEnabled,
+    tyfcbAmount: values.tyfcbAmount.trim() || null,
+    visitorRate: values.visitorRate.trim() || null,
+    conversionRate: values.conversionRate.trim() || null,
+    referralsGivenPerMember: values.referralsGivenPerMember.trim() || null,
+    referralsReceivedPerMember: values.referralsReceivedPerMember.trim() || null,
+    seats: seatsFromForm(values.seats),
+  });
+
+  if (result.ok) revalidatePath("/platform");
+  return result;
+}
+
+export async function rotateWorkshopSecretAction(
+  chapterId: string,
+): Promise<{ ok: true; secret: string } | { ok: false; error: string }> {
+  await requirePlatformAdmin();
+  const secret = await rotateWorkshopSecret(chapterId);
+  if (!secret) return { ok: false, error: "Could not generate a new link." };
+  revalidatePath("/platform");
+  return { ok: true, secret };
+}
+
+export async function setChapterActiveAction(
+  chapterId: string,
+  isActive: boolean,
+): Promise<{ ok: true }> {
+  await requirePlatformAdmin();
+  await setChapterActive(chapterId, isActive);
+  revalidatePath("/platform");
+  return { ok: true };
 }
