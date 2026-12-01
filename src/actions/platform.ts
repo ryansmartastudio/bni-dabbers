@@ -10,6 +10,17 @@ import {
 import { MAX_SEATS_PER_TEAM, isTeamId, type TeamId } from "@/lib/workshop/config";
 import { readMemberCsv } from "@/lib/platform/member-csv";
 import {
+  addChapterMember,
+  importChapterMembers,
+  listChapterMembers,
+  removeChapterMember,
+  updateChapterMember,
+  type ChapterMember,
+  type ImportResult,
+  type MemberEdits,
+  type MemberResult,
+} from "@/lib/platform/chapter-members";
+import {
   rotateWorkshopSecret,
   setChapterActive,
   updateChapter,
@@ -168,4 +179,61 @@ export async function setChapterActiveAction(
   await setChapterActive(chapterId, isActive);
   revalidatePath("/platform");
   return { ok: true };
+}
+
+/**
+ * A chapter's roster, after it exists.
+ *
+ * Every one of these re-checks the platform admin. A server action is a POST
+ * endpoint anybody on the internet can call, and these write to a table that
+ * decides who gets into a CRM -- guarding only the page that renders the
+ * form would guard nothing at all.
+ */
+
+export async function updateChapterMemberAction(
+  chapterId: string,
+  memberId: string,
+  edits: MemberEdits,
+): Promise<MemberResult> {
+  await requirePlatformAdmin();
+  const result = await updateChapterMember(chapterId, memberId, edits);
+  if (result.ok) revalidatePath("/platform");
+  return result;
+}
+
+export async function addChapterMemberAction(
+  chapterId: string,
+  edits: MemberEdits,
+): Promise<MemberResult> {
+  await requirePlatformAdmin();
+  const result = await addChapterMember(chapterId, edits);
+  if (result.ok) revalidatePath("/platform");
+  return result;
+}
+
+export async function removeChapterMemberAction(
+  chapterId: string,
+  memberId: string,
+): Promise<{ ok: true; deleted: boolean } | { ok: false; error: string }> {
+  await requirePlatformAdmin();
+  const result = await removeChapterMember(chapterId, memberId);
+  if (result.ok) revalidatePath("/platform");
+  return result;
+}
+
+export async function importChapterMembersAction(
+  chapterId: string,
+  csv: string,
+): Promise<ImportResult> {
+  await requirePlatformAdmin();
+  const result = await importChapterMembers(chapterId, csv);
+  if (result.ok) revalidatePath("/platform");
+  return result;
+}
+
+export async function listChapterMembersAction(
+  chapterId: string,
+): Promise<ChapterMember[]> {
+  await requirePlatformAdmin();
+  return listChapterMembers(chapterId);
 }

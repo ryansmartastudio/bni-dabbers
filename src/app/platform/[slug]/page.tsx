@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { ChapterMembersEditor } from "@/components/platform/chapter-members-editor";
 import { EditChapterForm } from "@/components/platform/edit-chapter-form";
 import { getChapterBySlug } from "@/lib/chapters";
 import { chapterCrmHost, chapterWorkshopHost } from "@/lib/chapter-host";
@@ -6,6 +7,7 @@ import { listChapters } from "@/lib/platform/list-chapters";
 import { hasLiveWorkshop } from "@/lib/platform/update-chapter";
 import { getChapterSettingsFor } from "@/lib/settings";
 import { getChapterTeams } from "@/lib/workshop/seats";
+import { listChapterMembers } from "@/lib/platform/chapter-members";
 
 export const dynamic = "force-dynamic";
 
@@ -27,16 +29,18 @@ export default async function ChapterPage({ params }: PageProps<"/platform/[slug
   const chapter = await getChapterBySlug(slug);
   if (!chapter) notFound();
 
-  const [settings, teams, live, summary] = await Promise.all([
+  const [settings, teams, live, summary, people] = await Promise.all([
     getChapterSettingsFor(chapter.id),
     getChapterTeams(chapter.id),
     hasLiveWorkshop(chapter.id),
     listChapters(),
+    listChapterMembers(chapter.id),
   ]);
 
   const counts = summary.find((row) => row.id === chapter.id);
 
   return (
+    <>
     <EditChapterForm
       chapter={{
         id: chapter.id,
@@ -66,5 +70,13 @@ export default async function ChapterPage({ params }: PageProps<"/platform/[slug
         teams,
       }}
     />
+    <div className="mx-auto max-w-2xl px-4 pb-10 sm:px-6">
+      <ChapterMembersEditor
+        chapterId={chapter.id}
+        initial={people}
+        powerTeams={settings.powerTeamsEnabled}
+      />
+    </div>
+    </>
   );
 }

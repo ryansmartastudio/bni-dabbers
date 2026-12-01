@@ -16,6 +16,15 @@ import { chapterSeats, chapterSettings, chapters, members } from "../src/db/sche
 import { createChapter } from "../src/lib/platform/create-chapter";
 import { listChapters } from "../src/lib/platform/list-chapters";
 import { readMemberCsv } from "../src/lib/platform/member-csv";
+import {
+  addChapterMember,
+  importChapterMembers,
+  listChapterMembers,
+  removeChapterMember,
+  updateChapterMember,
+} from "../src/lib/platform/chapter-members";
+import { getChapterBySlug } from "../src/lib/chapters";
+import { SITE_CHAPTER_SLUG } from "../src/lib/chapter-host";
 import { isValidAdminSecretFor } from "../src/lib/workshop/admin";
 import { getChapterTeams } from "../src/lib/workshop/seats";
 import { getChapterSettingsFor } from "../src/lib/settings";
@@ -327,13 +336,135 @@ async function main() {
     check("the chapter list shows the new name",
       renamed?.name === "Renamed Chapter", String(renamed?.name));
 
+    console.log("\nEditing the roster after the fact");
+    // The roster could only be set at creation, so a typo in an email was
+    // permanent and a member who joined the week after could not be added.
+    const rosterNow = await listChapterMembers(created.chapterId);
+    check("the imported members are listed", rosterNow.length === 2,
+      String(rosterNow.length));
+
+    const jane = rosterNow.find((person) => person.email.startsWith("jane"));
+    check("with their seat and company", Boolean(jane?.bniSeat), String(jane?.bniSeat));
+
+    const fixed = await updateChapterMember(created.chapterId, jane!.id, {
+      firstName: "Jane",
+      lastName: "Smithe",
+      email: "jane.smithe@example.test",
+      company: "Smithe Ltd",
+      bniSeat: "Accountant",
+      phone: "07700 900111",
+      powerTeam: "bs",
+      status: "active",
+    });
+    check("one can be corrected", fixed.ok, fixed.ok ? "" : fixed.error);
+
+    const clash = await updateChapterMember(created.chapterId, jane!.id, {
+      firstName: "Jane",
+      lastName: "Smithe",
+      // The other imported member's address. Two members sharing one would
+      // mean whoever signs in gets whichever row the database returned.
+      email: rosterNow.find((person) => person.id !== jane!.id)!.email,
+      company: "",
+      bniSeat: "",
+      phone: "",
+      powerTeam: null,
+      status: "active",
+    });
+    check("two members cannot share an email", !clash.ok);
+
+    const added = await addChapterMember(created.chapterId, {
+      firstName: "Late",
+      lastName: "Joiner",
+      email: "late.joiner@example.test",
+      company: "Joiner & Co",
+      bniSeat: "Carpenter",
+      phone: "",
+      powerTeam: null,
+      status: "active",
+    });
+    check("one can be added", added.ok, added.ok ? "" : added.error);
+
+    const noEmail = await addChapterMember(created.chapterId, {
+      firstName: "No",
+      lastName: "Address",
+      email: "not an email",
+      company: "",
+      bniSeat: "",
+      phone: "",
+      powerTeam: null,
+      status: "active",
+    });
+    check("but not without a real email", !noEmail.ok);
+
+    // A second CSV over a roster that already has people in it. The normal
+    // way to fix several rows at once is to re-upload a corrected export, so
+    // an existing member must be updated rather than duplicated.
+    const reimport = await importChapterMembers(
+      created.chapterId,
+      [
+        "Name,Email,Company,Seat",
+        "Jane Smithe,jane.smithe@example.test,Smithe Limited,Chartered Accountant",
+        "Brand New,brand.new@example.test,New Ltd,Plumber",
+      ].join("\n"),
+    );
+    check("a second CSV imports", reimport.ok, reimport.ok ? "" : reimport.error);
+    check("it updates rather than duplicates",
+      reimport.ok && reimport.added === 1 && reimport.updated === 1,
+      reimport.ok ? `${reimport.added} added, ${reimport.updated} updated` : "");
+
+    const afterImport = await listChapterMembers(created.chapterId);
+    check("so the roster grew by one, not two", afterImport.length === 4,
+      String(afterImport.length));
+    check("and the updated row took the new company",
+      afterImport.find((p) => p.email === "jane.smithe@example.test")?.company ===
+        "Smithe Limited");
+
+    const gone = await removeChapterMember(created.chapterId, added.ok ? added.id : "");
+    check("somebody who never signed in is deleted",
+      gone.ok && gone.deleted, JSON.stringify(gone));
+    check("and leaves the roster", (await listChapterMembers(created.chapterId)).length === 3);
+
+    // The chapter is in the WHERE clause, not only the lookup: a member id is
+    // a uuid somebody could paste from another chapter's page.
+    const otherChapter = await getChapterBySlug(SITE_CHAPTER_SLUG);
+    const theirs = otherChapter
+      ? await listChapterMembers(otherChapter.id)
+      : [];
+    if (theirs.length > 0) {
+      const crossed = await updateChapterMember(created.chapterId, theirs[0]!.id, {
+        firstName: "Hijacked",
+        lastName: "",
+        email: "hijacked@example.test",
+        company: "",
+        bniSeat: "",
+        phone: "",
+        powerTeam: null,
+        status: "active",
+      });
+      check("another chapter's member cannot be edited from here", !crossed.ok);
+      const stillTheirs = await listChapterMembers(otherChapter!.id);
+      check("and their row is untouched",
+        stillTheirs.find((p) => p.id === theirs[0]!.id)?.firstName ===
+          theirs[0]!.firstName);
+      const cutCross = await removeChapterMember(created.chapterId, theirs[0]!.id);
+      check("nor removed from here", !cutCross.ok);
+      check("and they are still on their own roster",
+        (await listChapterMembers(otherChapter!.id)).length === theirs.length);
+    }
+
     console.log("\nSwitching it off and on");
+    // Counted before, not hardcoded: the roster above is edited, so a fixed
+    // number here would only ever be testing how many rows that section left.
+    const rosterSize = (await listChapterMembers(created.chapterId)).filter(
+      (person) => person.status === "active",
+    ).length;
     await setChapterActive(created.chapterId, false);
     check("it reads as switched off",
       (await listChapters()).find((r) => r.slug === slug)?.isActive === false);
     // Nothing is deleted: that is the whole difference from removing it.
     check("its members are still there",
-      (await listChapters()).find((r) => r.slug === slug)?.members === 2);
+      (await listChapters()).find((r) => r.slug === slug)?.members === rosterSize,
+      `${(await listChapters()).find((r) => r.slug === slug)?.members} vs ${rosterSize}`);
     await setChapterActive(created.chapterId, true);
     check("and it comes back on",
       (await listChapters()).find((r) => r.slug === slug)?.isActive === true);
