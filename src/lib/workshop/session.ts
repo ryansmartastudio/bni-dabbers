@@ -192,8 +192,32 @@ export async function settleExpiredState(
     .where(eq(workshopSessions.id, session.id));
 }
 
+/**
+ * A share of a list cannot be over 1, whatever is stored.
+ *
+ * One chapter's settings held 1.6 -- a real figure of theirs, visitors per
+ * week, answering a question the slide does not ask -- and the projector
+ * told the room that "160% come along as visitors". The form now refuses it,
+ * but a session created before that refusal still carries it, and the
+ * projector is the worst possible place to find out. Falling back to the
+ * shipped assumption is wrong by some amount; printing 160% is wrong in a
+ * way the room can see.
+ */
+function sane(constants: WorkshopConstants): WorkshopConstants {
+  const share = (value: number, fallback: number) =>
+    Number.isFinite(value) && value > 0 && value <= 1 ? value : fallback;
+  return {
+    ...constants,
+    visitorRate: share(constants.visitorRate, DEFAULT_CONSTANTS.visitorRate),
+    conversionRate: share(
+      constants.conversionRate,
+      DEFAULT_CONSTANTS.conversionRate,
+    ),
+  };
+}
+
 export function sessionConstants(session: WorkshopSession): WorkshopConstants {
-  return { ...DEFAULT_CONSTANTS, ...(session.constants ?? {}) };
+  return sane({ ...DEFAULT_CONSTANTS, ...(session.constants ?? {}) });
 }
 
 /**
@@ -215,7 +239,7 @@ export async function liveConstants(
   } catch {
     chapter = {};
   }
-  return { ...DEFAULT_CONSTANTS, ...chapter, ...(session.constants ?? {}) };
+  return sane({ ...DEFAULT_CONSTANTS, ...chapter, ...(session.constants ?? {}) });
 }
 
 export type ArchivedSession = {

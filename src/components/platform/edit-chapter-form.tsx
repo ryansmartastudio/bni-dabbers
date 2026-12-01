@@ -9,6 +9,14 @@ import {
   type ChapterEditValues,
 } from "@/actions/platform";
 import { ImageUpload } from "@/components/ui/image-upload";
+import { RateField } from "@/components/platform/rate-field";
+import {
+  conversionRatePreview,
+  fractionToPercent,
+  percentToFraction,
+  rateProblem,
+  visitorRatePreview,
+} from "@/lib/platform/rates";
 import { MAX_SEATS_PER_TEAM, type Team } from "@/lib/workshop/config";
 
 export type ChapterForEdit = {
@@ -62,8 +70,8 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
     websiteUrl: chapter.settings.websiteUrl,
     chapterLogoUrl: chapter.settings.chapterLogoUrl ?? "",
     tyfcbAmount: chapter.settings.tyfcbAmount ?? "",
-    visitorRate: chapter.settings.visitorRate ?? "",
-    conversionRate: chapter.settings.conversionRate ?? "",
+    visitorRate: fractionToPercent(chapter.settings.visitorRate),
+    conversionRate: fractionToPercent(chapter.settings.conversionRate),
     referralsGivenPerMember: chapter.settings.referralsGivenPerMember ?? "",
     referralsReceivedPerMember: chapter.settings.referralsReceivedPerMember ?? "",
   });
@@ -89,9 +97,22 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
     setError(null);
     setSaved(false);
     startTransition(async () => {
+      // Refused here as well as on the server, so the message arrives beside
+      // the field rather than at the top of the page after a round trip.
+      const bad =
+        rateProblem(values.visitorRate, "The visitor rate") ??
+        rateProblem(values.conversionRate, "The conversion rate");
+      if (bad) {
+        setError(bad);
+        return;
+      }
+
       const payload: ChapterEditValues = {
         chapterId: chapter.id,
         ...values,
+        // Typed as a percentage, stored as the fraction every reader expects.
+        visitorRate: percentToFraction(values.visitorRate) ?? "",
+        conversionRate: percentToFraction(values.conversionRate) ?? "",
         powerTeamsEnabled: powerTeams,
         seats,
       };
@@ -223,22 +244,22 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
           />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Visitor rate" hint="Per member, per year.">
-            <input
-              value={values.visitorRate}
-              onChange={(event) => set("visitorRate", event.target.value)}
-              inputMode="decimal"
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Conversion rate" hint="Visitors who join.">
-            <input
-              value={values.conversionRate}
-              onChange={(event) => set("conversionRate", event.target.value)}
-              inputMode="decimal"
-              className={inputClass}
-            />
-          </Field>
+          <RateField
+            label="Visitor rate"
+            what="The visitor rate"
+            value={values.visitorRate}
+            onChange={(value) => set("visitorRate", value)}
+            preview={visitorRatePreview}
+            placeholder="25"
+          />
+          <RateField
+            label="Conversion rate"
+            what="The conversion rate"
+            value={values.conversionRate}
+            onChange={(value) => set("conversionRate", value)}
+            preview={conversionRatePreview}
+            placeholder="28.3"
+          />
           <Field label="Referrals given" hint="Per member, per month.">
             <input
               value={values.referralsGivenPerMember}

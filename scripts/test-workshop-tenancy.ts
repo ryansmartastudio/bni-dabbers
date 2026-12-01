@@ -97,7 +97,9 @@ async function main() {
       // Deliberately unlike the shipped defaults, and unlike each other, so
       // a figure that leaked from somewhere else is visible as a wrong number
       // rather than hiding behind a plausible one.
-      visitorRate: label === "alpha" ? "0.4" : "0.55",
+      // Bravo's is deliberately impossible: a share over 1, which is what
+      // one chapter actually had stored. It must never reach a slide.
+      visitorRate: label === "alpha" ? "0.4" : "1.6",
       conversionRate: label === "alpha" ? "0.11" : "0.19",
       referralsGivenPerMember: "1.5",
       referralsReceivedPerMember: "1.5",
@@ -153,10 +155,17 @@ async function main() {
     check("the referral total is not the shipped chapter's",
       alphaNumbers.tyfcbLast12Months !== DEFAULT_CONSTANTS.tyfcbLast12Months,
       String(alphaNumbers.tyfcbLast12Months));
+    // A session created before the form refused an impossible share still
+    // carries it, and the projector is the worst place to find out.
+    check("an impossible share never reaches the slide",
+      alphaNumbers.visitorRate <= 1, String(alphaNumbers.visitorRate));
+
     const bravoNumbers = await liveConstants(liveBravo);
     check("and two chapters do not share one set",
-      bravoNumbers.visitorRate !== alphaNumbers.visitorRate,
-      `${bravoNumbers.visitorRate} vs ${alphaNumbers.visitorRate}`);
+      bravoNumbers.conversionRate !== alphaNumbers.conversionRate,
+      `${bravoNumbers.conversionRate} vs ${alphaNumbers.conversionRate}`);
+    check("a stored 1.6 falls back rather than printing 160%",
+      bravoNumbers.visitorRate <= 1, String(bravoNumbers.visitorRate));
 
     const realChapter = await getChapterBySlug(SITE_CHAPTER_SLUG);
     check("the real chapter's live session is neither of them",

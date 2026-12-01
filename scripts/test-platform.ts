@@ -17,6 +17,13 @@ import { createChapter } from "../src/lib/platform/create-chapter";
 import { listChapters } from "../src/lib/platform/list-chapters";
 import { readMemberCsv } from "../src/lib/platform/member-csv";
 import {
+  fractionProblem,
+  fractionToPercent,
+  percentToFraction,
+  rateProblem,
+  visitorRatePreview,
+} from "../src/lib/platform/rates";
+import {
   addChapterMember,
   importChapterMembers,
   listChapterMembers,
@@ -101,6 +108,55 @@ async function main() {
 
   check("an empty list is fine, not an error",
     readMemberCsv("").ok && readMemberCsv("   ").ok);
+
+  console.log("\nThe two rates are a share of a list, so never over 100%");
+  // "160% come along as visitors" reached a projector, because the field was
+  // labelled "visitors per member per year" -- a real figure, a different
+  // question -- and nothing refused the answer.
+  check("a quarter reads back as 25%", fractionToPercent("0.25") === "25",
+    fractionToPercent("0.25"));
+  check("and binary floating point does not leak into it",
+    fractionToPercent("0.283") === "28.3", fractionToPercent("0.283"));
+  check("25 is stored as a quarter", percentToFraction("25") === "0.25",
+    String(percentToFraction("25")));
+  check("a percent sign is tolerated", percentToFraction("25%") === "0.25");
+  check("blank stays blank, which means use the default",
+    percentToFraction("") === null);
+  check("a round trip changes nothing",
+    percentToFraction(fractionToPercent("0.107")) === "0.107",
+    String(percentToFraction(fractionToPercent("0.107"))));
+
+  check("160% is refused as a percentage",
+    rateProblem("160", "The visitor rate") !== null);
+  check("and the message says why, in the room's words",
+    (rateProblem("160", "The visitor rate") ?? "").includes("every name"));
+  check("100% is allowed -- everybody turning up is unlikely, not impossible",
+    rateProblem("100", "The visitor rate") === null);
+  check("a negative share is refused",
+    rateProblem("-5", "The visitor rate") !== null);
+  check("words are refused", rateProblem("loads", "The visitor rate") !== null);
+  check("1.6 stored as a FRACTION is refused on the server",
+    fractionProblem("1.6", "The visitor rate") !== null);
+  check("0.25 is not", fractionProblem("0.25", "The visitor rate") === null);
+
+  // The preview is what makes a wrong answer visible: 1.6 looks fine in a
+  // box and absurd in a sentence.
+  check("the preview quotes the slide",
+    visitorRatePreview("25").includes("25% come along as visitors"),
+    visitorRatePreview("25"));
+
+  const refusedRate = await createChapter({
+    name: "Too Many Visitors",
+    slug: `zz-rate-${Date.now()}`,
+    venueName: "Hall",
+    venueAddress: "Nowhere",
+    meetingDay: "Tuesday",
+    meetingStart: "07:00",
+    meetingEnd: "08:30",
+    visitorRate: "1.6",
+  });
+  check("and a chapter cannot be created with one",
+    !refusedRate.ok, JSON.stringify(refusedRate));
 
   console.log("\nRefusing a bad chapter before anything is written");
   const chaptersBefore = (await listChapters()).length;

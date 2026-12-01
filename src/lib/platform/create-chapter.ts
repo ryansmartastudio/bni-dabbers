@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { chapters, members } from "@/db/schema";
 import { chapterSlugProblem } from "@/lib/chapter-host";
+import { fractionProblem } from "@/lib/platform/rates";
 import { createChapterSettings } from "@/lib/settings";
 import { setWorkshopAdminSecret } from "@/lib/workshop/admin";
 import { createChapterSeats } from "@/lib/workshop/seats";
@@ -82,6 +83,14 @@ function randomSecret(): string {
 export async function createChapter(input: NewChapter): Promise<CreateResult> {
   const name = input.name.trim();
   if (name === "") return { ok: false, error: "Give the chapter a name." };
+
+  // A share of a list cannot be over 100%. Refused at this boundary rather
+  // than only in the form, because the form is one caller of several and the
+  // mistake this catches reached a projector.
+  const badRate =
+    fractionProblem(input.visitorRate ?? null, "The visitor rate") ??
+    fractionProblem(input.conversionRate ?? null, "The conversion rate");
+  if (badRate) return { ok: false, error: badRate };
 
   const slug = input.slug.trim().toLowerCase();
   const slugError = chapterSlugProblem(slug);

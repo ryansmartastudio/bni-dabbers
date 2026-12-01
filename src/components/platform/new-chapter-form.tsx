@@ -5,6 +5,13 @@ import Link from "next/link";
 import { createChapterAction, type ChapterFormValues } from "@/actions/platform";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { memberCsvTemplate } from "@/lib/platform/member-csv";
+import { RateField } from "@/components/platform/rate-field";
+import {
+  conversionRatePreview,
+  percentToFraction,
+  rateProblem,
+  visitorRatePreview,
+} from "@/lib/platform/rates";
 import { chapterCrmHost, chapterWorkshopHost, chapterSlugProblem } from "@/lib/chapter-host";
 import { MAX_SEATS_PER_TEAM, type Team } from "@/lib/workshop/config";
 
@@ -65,8 +72,21 @@ export function NewChapterForm({ template }: { template: Team[] }) {
   function submit() {
     setError(null);
     startTransition(async () => {
+      // Refused here as well as on the server, so the message arrives beside
+      // the field rather than after a round trip.
+      const bad =
+        rateProblem(values.visitorRate, "The visitor rate") ??
+        rateProblem(values.conversionRate, "The conversion rate");
+      if (bad) {
+        setError(bad);
+        return;
+      }
+
       const payload: ChapterFormValues = {
         ...values,
+        // Typed as a percentage, stored as the fraction every reader expects.
+        visitorRate: percentToFraction(values.visitorRate) ?? "",
+        conversionRate: percentToFraction(values.conversionRate) ?? "",
         seats,
         powerTeamsEnabled: powerTeams,
       };
@@ -225,30 +245,22 @@ export function NewChapterForm({ template }: { template: Team[] }) {
           />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field
+          <RateField
             label="Visitor rate"
-            hint="Visitors per member, per year. 0.25 is one each in four years."
-          >
-            <input
-              value={values.visitorRate}
-              onChange={(event) => set("visitorRate", event.target.value)}
-              placeholder="0.25"
-              inputMode="decimal"
-              className={inputClass}
-            />
-          </Field>
-          <Field
+            what="The visitor rate"
+            value={values.visitorRate}
+            onChange={(value) => set("visitorRate", value)}
+            preview={visitorRatePreview}
+            placeholder="25"
+          />
+          <RateField
             label="Conversion rate"
-            hint="Visitors who join. 0.283 is roughly one in four."
-          >
-            <input
-              value={values.conversionRate}
-              onChange={(event) => set("conversionRate", event.target.value)}
-              placeholder="0.283"
-              inputMode="decimal"
-              className={inputClass}
-            />
-          </Field>
+            what="The conversion rate"
+            value={values.conversionRate}
+            onChange={(value) => set("conversionRate", value)}
+            preview={conversionRatePreview}
+            placeholder="28.3"
+          />
           <Field label="Referrals given" hint="Per member, per month.">
             <input
               value={values.referralsGivenPerMember}

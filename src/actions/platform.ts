@@ -9,6 +9,7 @@ import {
 } from "@/lib/platform/create-chapter";
 import { MAX_SEATS_PER_TEAM, isTeamId, type TeamId } from "@/lib/workshop/config";
 import { readMemberCsv } from "@/lib/platform/member-csv";
+import { fractionProblem } from "@/lib/platform/rates";
 import {
   addChapterMember,
   importChapterMembers,
@@ -80,10 +81,31 @@ function seatsFromForm(
   });
 }
 
+/**
+ * Both rates are a share of a list, so neither can be over 100%.
+ *
+ * Checked on the server too, not only in the form: a server action is a POST
+ * endpoint, and the form's check is a convenience rather than a guarantee.
+ * The failure this catches reached a projector -- "160% come along as
+ * visitors" -- so it is worth refusing twice.
+ */
+function rateProblems(values: {
+  visitorRate: string;
+  conversionRate: string;
+}): string | null {
+  return (
+    fractionProblem(values.visitorRate.trim() || null, "The visitor rate") ??
+    fractionProblem(values.conversionRate.trim() || null, "The conversion rate")
+  );
+}
+
 export async function createChapterAction(
   values: ChapterFormValues,
 ): Promise<CreateResult> {
   await requirePlatformAdmin();
+
+  const badRate = rateProblems(values);
+  if (badRate) return { ok: false, error: badRate };
 
   const parsedMembers = readMemberCsv(values.membersCsv);
   if (!parsedMembers.ok) return { ok: false, error: parsedMembers.error };
@@ -138,6 +160,9 @@ export async function updateChapterAction(
   values: ChapterEditValues,
 ): Promise<UpdateResult> {
   await requirePlatformAdmin();
+
+  const badRate = rateProblems(values);
+  if (badRate) return { ok: false, error: badRate };
 
   const result = await updateChapter(values.chapterId, {
     name: values.name,

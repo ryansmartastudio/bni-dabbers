@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { chapters, workshopSessions } from "@/db/schema";
 import { updateChapterSettings } from "@/lib/settings";
+import { fractionProblem } from "@/lib/platform/rates";
 import { setWorkshopAdminSecret } from "@/lib/workshop/admin";
 import {
   createChapterSeats,
@@ -53,6 +54,11 @@ export async function updateChapter(
 ): Promise<UpdateResult> {
   const name = edits.name.trim();
   if (name === "") return { ok: false, error: "Give the chapter a name." };
+
+  const badRate =
+    fractionProblem(edits.visitorRate, "The visitor rate") ??
+    fractionProblem(edits.conversionRate, "The conversion rate");
+  if (badRate) return { ok: false, error: badRate };
 
   const chapter = await db.query.chapters.findFirst({
     where: eq(chapters.id, chapterId),
