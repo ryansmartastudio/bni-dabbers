@@ -5,7 +5,9 @@ import Link from "next/link";
 import { createChapterAction, type ChapterFormValues } from "@/actions/platform";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { memberCsvTemplate } from "@/lib/platform/member-csv";
+import { FlatSeatEditor } from "@/components/platform/flat-seat-editor";
 import { RateField } from "@/components/platform/rate-field";
+import { assignSeatsToTeams, readSeatList } from "@/lib/platform/flat-seats";
 import {
   conversionRatePreview,
   percentToFraction,
@@ -56,6 +58,11 @@ export function NewChapterForm({ template }: { template: Team[] }) {
     for (const team of template) initial[team.id] = [...team.seats];
     return initial;
   });
+  // The same seats as one list, for a chapter that does not group them.
+  // Starts empty rather than from the template: a chapter entering a flat
+  // list is pasting its own, and twenty of somebody else's to delete first
+  // is worse than a blank box.
+  const [flatSeats, setFlatSeats] = useState("");
   const [csvName, setCsvName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ slug: string; secret: string; members: number } | null>(null);
@@ -84,12 +91,27 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         return;
       }
 
+      // A chapter that does not group its seats enters them as one list, and
+      // the team each seat needs is worked out rather than asked for.
+      let seatRows = seats;
+      if (!seatCategories) {
+        const assigned = assignSeatsToTeams(readSeatList(flatSeats));
+        if (!assigned.ok) {
+          setError(assigned.error);
+          return;
+        }
+        seatRows = {};
+        for (const row of assigned.seats) {
+          (seatRows[row.teamId] ??= []).push(row.name);
+        }
+      }
+
       const payload: ChapterFormValues = {
         ...values,
         // Typed as a percentage, stored as the fraction every reader expects.
         visitorRate: percentToFraction(values.visitorRate) ?? "",
         conversionRate: percentToFraction(values.conversionRate) ?? "",
-        seats,
+        seats: seatRows,
         powerTeamsEnabled: powerTeams,
         seatCategoriesEnabled: seatCategories,
         leaderboardEnabled: leaderboard,
@@ -332,7 +354,7 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         <NightToggle
           checked={leaderboard}
           onChange={setLeaderboard}
-          title="Score the night"
+          title="Score the workshop"
           on={
             powerTeams
               ? "The board shows each power team's points, and who is ahead."
@@ -349,9 +371,12 @@ export function NewChapterForm({ template }: { template: Team[] }) {
             ? "Pre-filled with Dabbers' twenty as a starting point. Rename any that do not match — the pipeline map files a visitor's trade by these names."
             : seatCategories
               ? "Pre-filled with Dabbers' twenty as a starting point. The four headings stay as a way of grouping seats on the board, even though nobody belongs to one."
-              : "Pre-filled with Dabbers' twenty as a starting point. The board will show these as one flat list; the headings here are only how they are entered."
+              : "One list, shown A\u2013Z on the board and on the phone. Each seat is still filed under a power team behind the scenes, so the pipeline map keeps working \u2014 nobody in the chapter sees it."
         }
       >
+        {!seatCategories ? (
+          <FlatSeatEditor value={flatSeats} onChange={setFlatSeats} />
+        ) : (
         <div className="space-y-4">
           {template.map((team) => {
             const rows = seats[team.id] ?? [];
@@ -416,6 +441,7 @@ export function NewChapterForm({ template }: { template: Team[] }) {
             );
           })}
         </div>
+        )}
       </Section>
 
       <Section

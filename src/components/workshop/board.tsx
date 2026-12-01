@@ -447,9 +447,11 @@ function Slot({
  * Every open seat as one list, for a chapter that does not run power teams.
  *
  * One bar for the room rather than four, because with nothing to compare
- * between there is nothing four bars could say that one does not. The seats
- * come out in team order, which keeps related trades near each other without
- * announcing a grouping nobody in the room belongs to.
+ * between there is nothing four bars could say that one does not.
+ *
+ * A-Z, because the team order they are stored in is an order nobody in the
+ * room can see the logic of -- and somebody scanning a wall for the trade
+ * they have in mind is doing it alphabetically or not at all.
  */
 function FlatSeats({
   teams,
@@ -462,15 +464,19 @@ function FlatSeats({
   latest: WorkshopSnapshot["recent"][number] | undefined;
   reduced: boolean;
 }) {
-  const rows = teams.flatMap((team) => {
-    const counts = snapshot.seats[team.id] ?? team.seats.map(() => 0);
-    return team.seats.map((seat, index) => ({
-      key: `${team.id}-${index}`,
-      seat,
-      count: counts[index] ?? 0,
-      justLanded: latest?.seatTeam === team.id && latest?.seatIndex === index,
-    }));
-  });
+  const rows = teams
+    .flatMap((team) => {
+      const counts = snapshot.seats[team.id] ?? team.seats.map(() => 0);
+      return team.seats.map((seat, index) => ({
+        key: `${team.id}-${index}`,
+        seat,
+        count: counts[index] ?? 0,
+        justLanded: latest?.seatTeam === team.id && latest?.seatIndex === index,
+      }));
+    })
+    .sort((a, b) =>
+      a.seat.localeCompare(b.seat, "en-GB", { sensitivity: "base" }),
+    );
 
   const target = rows.length * NAMES_PER_SEAT;
   const filled = rows.reduce((total, row) => total + row.count, 0);

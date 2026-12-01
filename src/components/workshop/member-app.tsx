@@ -610,9 +610,13 @@ function SeatList({
   // each is an organising principle getting in the way of a list, and four
   // ways to say "someone else" is three too many.
   if (!seatCategories) {
-    const rows = teams.flatMap((t) =>
-      t.seats.map((seat, index) => ({ team: t.id, index, seat })),
-    );
+    // A-Z on the phone too, and for the same reason: scrolling a list for
+    // the trade you have in mind is alphabetical or it is nothing.
+    const rows = teams
+      .flatMap((t) => t.seats.map((seat, index) => ({ team: t.id, index, seat })))
+      .sort((a, b) =>
+        a.seat.localeCompare(b.seat, "en-GB", { sensitivity: "base" }),
+      );
     return (
       <div className="mt-4 space-y-2">
         {rows.map((row) => {

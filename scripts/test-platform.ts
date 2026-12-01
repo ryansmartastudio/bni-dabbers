@@ -38,6 +38,11 @@ import { getChapterSettingsFor } from "../src/lib/settings";
 import { chapterUsesPowerTeams } from "../src/lib/workshop/power-teams";
 import { getBoardOptions } from "../src/lib/workshop/board-options";
 import {
+  assignSeatsToTeams,
+  readSeatList,
+  sortSeats,
+} from "../src/lib/platform/flat-seats";
+import {
   rotateWorkshopSecret,
   setChapterActive,
   updateChapter,
@@ -394,6 +399,79 @@ async function main() {
     const renamed = (await listChapters()).find((row) => row.slug === slug);
     check("the chapter list shows the new name",
       renamed?.name === "Renamed Chapter", String(renamed?.name));
+
+    console.log("\nOpen seats as one list, for a chapter that does not group");
+    // A chapter entering a flat list should not have to file its own seats
+    // into four buckets it does not think in. The team each seat needs is
+    // worked out instead, using the same matcher the pipeline map uses.
+    check("a pasted column is read", readSeatList("Plumber\n Builder \n\n").length === 2);
+    check("commas work too, for a row out of a spreadsheet",
+      readSeatList("Plumber, Builder, Roofer").length === 3);
+    check("repeats are dropped, whatever the case",
+      readSeatList("Plumber\nPLUMBER").length === 1);
+    check("quotes around a pasted cell come off",
+      readSeatList('"Commercial Cleaner"')[0] === "Commercial Cleaner",
+      readSeatList('"Commercial Cleaner"')[0]);
+    check("the list reads back A-Z",
+      sortSeats(["Roofer", "accountant", "Builder"]).join("|") ===
+        "accountant|Builder|Roofer",
+      sortSeats(["Roofer", "accountant", "Builder"]).join("|"));
+
+    // "Roofer" and "Commercial Cleaning" are in the shipped template;
+    // "Plumber" is not, which is the ordinary case for a chapter pasting its
+    // own list -- the template is one chapter's twenty categories.
+    const assigned = assignSeatsToTeams([
+      "Plumber",
+      "Commercial Cleaning",
+      "Roofer",
+    ]);
+    check("a flat list is assigned to teams", assigned.ok,
+      assigned.ok ? "" : assigned.error);
+    if (assigned.ok) {
+      check("every seat keeps its name",
+        assigned.seats.length === 3 &&
+          ["Plumber", "Commercial Cleaning", "Roofer"].every((name) =>
+            assigned.seats.some((row) => row.name === name),
+          ),
+        JSON.stringify(assigned.seats));
+      // The matcher is the one the pipeline map already uses, so a trade it
+      // recognises lands in the power team it actually belongs to.
+      check("a roofer lands in property and trades",
+        assigned.seats.find((row) => row.name === "Roofer")?.teamId === "pt",
+        String(assigned.seats.find((row) => row.name === "Roofer")?.teamId));
+      check("and commercial cleaning in business services",
+        assigned.seats.find((row) => row.name === "Commercial Cleaning")
+          ?.teamId === "bs",
+        String(
+          assigned.seats.find((row) => row.name === "Commercial Cleaning")
+            ?.teamId,
+        ));
+      // One the template has never heard of still gets a team, because every
+      // seat row needs one -- and nobody in such a chapter ever sees it.
+      check("one the template does not know is still placed",
+        Boolean(assigned.seats.find((row) => row.name === "Plumber")?.teamId));
+      // Seat indexes must be 0..n-1 within each team, with no gaps, or the
+      // board draws a seat nobody can fill.
+      const byTeam = new Map<string, number[]>();
+      for (const row of assigned.seats) {
+        byTeam.set(row.teamId, [...(byTeam.get(row.teamId) ?? []), row.seatIndex]);
+      }
+      check("seat indexes start at zero with no gaps",
+        [...byTeam.values()].every((indexes) =>
+          indexes.sort((a, b) => a - b).every((value, at) => value === at),
+        ),
+        JSON.stringify([...byTeam.entries()]));
+    }
+
+    // A trade the template has never heard of still has to go somewhere.
+    const odd = assignSeatsToTeams(["Falconer", "Thatcher", "Cooper"]);
+    check("a trade nobody has heard of is still placed", odd.ok &&
+      odd.seats.length === 3, odd.ok ? "" : odd.error);
+
+    const tooMany = assignSeatsToTeams(
+      Array.from({ length: 60 }, (_, i) => `Seat ${i}`),
+    );
+    check("but there is a limit, and it says so", !tooMany.ok);
 
     console.log("\nThe three decisions about how a night reads");
     // They used to be one. "No power teams" was taken to mean no grouping

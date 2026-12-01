@@ -9,7 +9,13 @@ import {
   type ChapterEditValues,
 } from "@/actions/platform";
 import { ImageUpload } from "@/components/ui/image-upload";
+import { FlatSeatEditor } from "@/components/platform/flat-seat-editor";
 import { RateField } from "@/components/platform/rate-field";
+import {
+  assignSeatsToTeams,
+  flattenSeats,
+  readSeatList,
+} from "@/lib/platform/flat-seats";
 import {
   conversionRatePreview,
   fractionToPercent,
@@ -89,6 +95,14 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
     for (const team of chapter.teams) initial[team.id] = [...team.seats];
     return initial;
   });
+  // The same seats, as one list. Held alongside the grouped state rather
+  // than replacing it, so switching the grouping toggle back and forth does
+  // not throw away what was typed in either.
+  const [flatSeats, setFlatSeats] = useState(() =>
+    flattenSeats(
+      Object.fromEntries(chapter.teams.map((team) => [team.id, team.seats])),
+    ).join("\n"),
+  );
   const [active, setActive] = useState(chapter.isActive);
   const [newSecret, setNewSecret] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -115,6 +129,21 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
         return;
       }
 
+      // A chapter that does not group its seats enters them as one list, and
+      // the team each seat needs is worked out rather than asked for.
+      let seatRows = seats;
+      if (!seatCategories) {
+        const assigned = assignSeatsToTeams(readSeatList(flatSeats));
+        if (!assigned.ok) {
+          setError(assigned.error);
+          return;
+        }
+        seatRows = {};
+        for (const row of assigned.seats) {
+          (seatRows[row.teamId] ??= []).push(row.name);
+        }
+      }
+
       const payload: ChapterEditValues = {
         chapterId: chapter.id,
         ...values,
@@ -124,7 +153,7 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
         powerTeamsEnabled: powerTeams,
         seatCategoriesEnabled: seatCategories,
         leaderboardEnabled: leaderboard,
-        seats,
+        seats: seatRows,
       };
       const result = await updateChapterAction(payload);
       if (!result.ok) {
@@ -343,7 +372,7 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
             setLeaderboard(value);
             setSaved(false);
           }}
-          title="Score the night"
+          title="Score the workshop"
           on={
             powerTeams
               ? "The board shows each power team's points, and who is ahead."
@@ -365,7 +394,11 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
 
       <Section
         title="Their open seats"
-        note="The four headings stay as a way of grouping seats on the board and filing a trade in the pipeline map, whether or not anybody belongs to one."
+        note={
+          seatCategories
+            ? "The four headings stay as a way of grouping seats on the board and filing a trade in the pipeline map, whether or not anybody belongs to one."
+            : "One list, shown A\u2013Z on the board and on the phone. Each seat is still filed under a power team behind the scenes, so the pipeline map keeps working \u2014 nobody in the chapter sees it."
+        }
       >
         {seatsChanged && chapter.liveWorkshop ? (
           <p className="rounded-xl border border-bni bg-surface-muted p-3 text-xs font-semibold text-foreground">
@@ -373,6 +406,9 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
             position, so removing a seat re-labels the ones after it.
           </p>
         ) : null}
+        {!seatCategories ? (
+          <FlatSeatEditor value={flatSeats} onChange={setFlatSeats} />
+        ) : (
         <div className="space-y-4">
           {chapter.teams.map((team) => {
             const rows = seats[team.id] ?? [];
@@ -440,6 +476,7 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
             );
           })}
         </div>
+        )}
       </Section>
 
       {error ? (
