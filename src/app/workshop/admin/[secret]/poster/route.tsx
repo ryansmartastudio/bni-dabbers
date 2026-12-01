@@ -5,6 +5,8 @@ import { generateQrDataUrl } from "@/lib/qr";
 import { isValidAdminSecretFor } from "@/lib/workshop/admin";
 import { requireRequestChapter } from "@/lib/chapter-request";
 import { getChapterBranding } from "@/lib/settings";
+import { getChapterTeams } from "@/lib/workshop/seats";
+import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
 import "@/pdf/fonts";
 import { WorkshopPoster } from "@/pdf/workshop-poster";
 
@@ -24,8 +26,10 @@ export async function GET(
 
   const joinUrl = getWorkshopJoinUrl(chapter.slug);
   const checkUrl = `${joinUrl}${PICKER_CHECK_PATH}`;
-  const [settings, qrDataUrl, checkQrDataUrl] = await Promise.all([
+  const [settings, teams, powerTeams, qrDataUrl, checkQrDataUrl] = await Promise.all([
     getChapterBranding(chapterId),
+    getChapterTeams(chapterId),
+    chapterUsesPowerTeams(chapterId),
     generateQrDataUrl(joinUrl, 900),
     generateQrDataUrl(checkUrl, 600),
   ]);
@@ -34,6 +38,8 @@ export async function GET(
     <WorkshopPoster
       joinUrl={joinUrl}
       chapterName={settings.chapterName || chapter.name}
+      teams={teams}
+      powerTeams={powerTeams}
       chapterLogoUrl={settings.chapterLogoUrl}
       qrDataUrl={qrDataUrl}
       checkUrl={checkUrl}

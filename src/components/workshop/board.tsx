@@ -391,7 +391,10 @@ function BoardOverlay({
   reduced: boolean;
 }) {
   const powerTeams = usePowerTeams();
-  const roomTarget = chapterTargetFor(useChapterTeams());
+  const overlayTeams = useChapterTeams();
+  const roomTarget = chapterTargetFor(overlayTeams);
+  // Twenty was this app's first chapter. Every chapter sets its own now.
+  const seatCount = overlayTeams.reduce((n, team) => n + team.seats.length, 0);
   const show =
     snapshot.state === "waiting" ||
     snapshot.state === "break" ||
@@ -412,7 +415,8 @@ function BoardOverlay({
         <>
           <h2>{powerTeams ? "Round 2: any seat" : "Any seat"}</h2>
           <p>
-            All 20 seats are now open to everyone. Fill the gaps for other teams. Seats
+            All {seatCount} seats are now open to everyone.
+            {powerTeams ? " Fill the gaps for other teams." : " Fill the gaps."} Seats
             that are already full score triple points.
           </p>
         </>
@@ -493,6 +497,7 @@ function Lobby({
   reduced: boolean;
 }) {
   const lobbyTeams = useChapterTeams();
+  const powerTeams = usePowerTeams();
   const joined = snapshot.participants;
 
   return (
@@ -503,8 +508,9 @@ function Lobby({
         </div>
         <h2>Scan to join</h2>
         <p>
-          Find your name, then add the people you know for your team&rsquo;s key seats.
-          People outside BNI only.
+          Find your name, then add the people you know for
+          {powerTeams ? " your team\u2019s key seats" : " the key seats"}. People
+          outside BNI only.
         </p>
         <p className="workshop-board-url">{joinUrl.replace("https://", "")}</p>
       </div>
@@ -523,6 +529,30 @@ function Lobby({
           <p className="workshop-lobby-empty">
             Nobody has scanned yet. Names appear here as they join.
           </p>
+        ) : !powerTeams ? (
+          /* Nobody has a power team, so every name would fall outside all
+             four groups and the host would watch an empty board fill with
+             nothing. One list, in the order they arrived. */
+          <div className="workshop-lobby-teams">
+            <div className="workshop-lobby-team">
+              <ul>
+                <AnimatePresence initial={false}>
+                  {joined.map((person) => (
+                    <motion.li
+                      key={person.name}
+                      layout={!reduced}
+                      initial={reduced ? false : { opacity: 0, x: -10 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                    >
+                      {person.name}
+                    </motion.li>
+                  ))}
+                </AnimatePresence>
+              </ul>
+            </div>
+          </div>
         ) : (
           <div className="workshop-lobby-teams">
             {lobbyTeams.map((team) => {

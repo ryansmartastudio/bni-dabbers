@@ -1,5 +1,5 @@
 import { Document, Image, Page, Text, View } from "@react-pdf/renderer";
-import { TEAMS } from "@/lib/workshop/config";
+import type { Team } from "@/lib/workshop/config";
 import {
   IOS_VERSION_PATH,
   IPHONE_STEPS,
@@ -19,6 +19,10 @@ type PosterProps = {
   qrDataUrl: string;
   /** The chapter this poster is for. On the wall, so never another's name. */
   chapterName: string;
+  /** This chapter's power teams and their seat counts, not the first one's. */
+  teams: readonly Team[];
+  /** False when the chapter runs the night as one round with no teams. */
+  powerTeams: boolean;
   /** Page two: where to check the setting actually took. */
   checkUrl: string;
   checkQrDataUrl: string;
@@ -32,6 +36,8 @@ type PosterProps = {
 export function WorkshopPoster({
   joinUrl,
   chapterName,
+  teams,
+  powerTeams,
   chapterLogoUrl,
   qrDataUrl,
   checkUrl,
@@ -128,6 +134,7 @@ export function WorkshopPoster({
           </Text>
         </View>
 
+        {powerTeams ? (
         <Text
           style={{
             marginTop: 20,
@@ -139,9 +146,10 @@ export function WorkshopPoster({
         >
           PICK YOUR POWER TEAM
         </Text>
+        ) : null}
 
-        <View style={{ flexDirection: "row", gap: 7, marginTop: 7 }}>
-          {TEAMS.map((team) => (
+        <View style={{ flexDirection: "row", gap: 7, marginTop: powerTeams ? 7 : 20 }}>
+          {teams.map((team) => (
             <View
               key={team.id}
               style={{
@@ -158,7 +166,9 @@ export function WorkshopPoster({
               <Text style={{ fontSize: 9, fontWeight: 700, color: INK, lineHeight: 1.25 }}>
                 {team.name}
               </Text>
-              <Text style={{ fontSize: 7.5, color: MUTED, marginTop: 3 }}>5 key seats</Text>
+              <Text style={{ fontSize: 7.5, color: MUTED, marginTop: 3 }}>
+                {team.seats.length} key {team.seats.length === 1 ? "seat" : "seats"}
+              </Text>
             </View>
           ))}
         </View>

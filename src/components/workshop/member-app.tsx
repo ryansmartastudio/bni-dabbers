@@ -202,6 +202,8 @@ export function MemberApp({
 
   const powerTeams = usePowerTeams();
   const chapterName = useChapterName();
+  const allTeams = useChapterTeams();
+  const seatCount = allTeams.reduce((n, team) => n + team.seats.length, 0);
   const statusLabel = (
     powerTeams
       ? {
@@ -273,7 +275,15 @@ export function MemberApp({
                 onMove={() => setMovingTeam((v) => !v)}
                 onPickTeam={(team) => identity && join(identity.name, team)}
               />
-              <HoldingScreen state={snapshot.state} points={isTeamId(myTeam) ? (snapshot.points[myTeam] ?? 0) : 0} round1Seconds={snapshot.round1Seconds} />
+              <HoldingScreen
+                state={snapshot.state}
+                powerTeams={powerTeams}
+                seatCount={seatCount}
+                points={isTeamId(myTeam) ? (snapshot.points[myTeam] ?? 0) : 0}
+                round1Seconds={
+                  powerTeams ? snapshot.round1Seconds : snapshot.round2Seconds
+                }
+              />
             </Step>
           ) : !chosen ? (
             <Step key="seats" reduced={reduced}>
@@ -291,7 +301,7 @@ export function MemberApp({
               <p className="mt-1 text-sm text-muted">
                 {snapshot.state === "round1"
                   ? "Round 1 shows your own team's seats."
-                  : "All 20 seats are open. Aim for the gaps."}{" "}
+                  : `All ${seatCount} seats are open. Aim for the gaps.`}{" "}
                 Seats with {NAMES_PER_SEAT} names already score{" "}
                 <strong className="text-bni">triple points</strong>.
               </p>
@@ -517,16 +527,28 @@ function TeamChip({
 
 function HoldingScreen({
   state,
+  powerTeams,
+  seatCount,
   points,
   round1Seconds,
 }: {
   state: WorkshopSnapshot["state"];
+  powerTeams: boolean;
+  seatCount: number;
   points: number;
   round1Seconds: number;
 }) {
   const copy = {
-    waiting: ["Get ready", "Round 1 starts in a moment. Have your phone contacts handy."],
-    break: ["Time's up!", "Look at the big screen. Round 2 opens all 20 seats to everyone."],
+    waiting: [
+      "Get ready",
+      powerTeams
+        ? "Round 1 starts in a moment. Have your phone contacts handy."
+        : "We start in a moment. Have your phone contacts handy.",
+    ],
+    break: [
+      "Time's up!",
+      `Look at the big screen. Round 2 opens all ${seatCount} seats to everyone.`,
+    ],
     ended: ["Thank you!", "Every contact you added is on the list for a visitor invitation."],
     slide1: ["Thank you!", "Every contact you added is on the list for a visitor invitation."],
     slide2: ["Thank you!", "Every contact you added is on the list for a visitor invitation."],
@@ -542,10 +564,14 @@ function HoldingScreen({
       <p className="text-6xl font-extrabold text-bni">{display}</p>
       <h2 className="mt-4 text-xl font-bold text-foreground">{copy[0]}</h2>
       <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{copy[1]}</p>
-      <p className="mt-6 text-sm text-muted">
-        Your team has <strong className="text-foreground">{points}</strong>{" "}
-        {points === 1 ? "point" : "points"}.
-      </p>
+      {/* Team points mean nothing to a chapter that has no teams, and a
+          member of one would be told their team has zero. */}
+      {powerTeams ? (
+        <p className="mt-6 text-sm text-muted">
+          Your team has <strong className="text-foreground">{points}</strong>{" "}
+          {points === 1 ? "point" : "points"}.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -12,9 +12,8 @@ import {
   SINGLE_ROUND_SECONDS,
   type WorkshopConstants,
 } from "@/lib/workshop/config";
-import { chapterRates } from "@/lib/crm/projections";
+import { getProjectionInputs } from "@/lib/crm/projections";
 import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
-import { getChapterSettingsFor } from "@/lib/settings";
 
 export type WorkshopState =
   | "waiting"
@@ -107,6 +106,14 @@ export async function getLiveSession(
 /**
  * A chapter's figures, for a session that is about to exist.
  *
+ * All six of them, from the same read the CRM uses. It used to take only the
+ * four PALMS rates, so the two biggest numbers on the closing slides -- the
+ * head count and the referral total -- stayed at the shipped defaults, which
+ * are one particular chapter's. A new chapter typed its figures in at
+ * creation and then watched the projector tell the room it had 34 members
+ * and had passed £6.3 million. Those are the two numbers people in the room
+ * can check, which is what made it worse than a rounding error.
+ *
  * Falls back to nothing rather than failing: a chapter can reach its
  * workshop before somebody has finished filling in its settings, and a
  * missing figure should mean "use the default", not "no workshop tonight".
@@ -115,8 +122,7 @@ async function chapterConstants(
   chapterId: string,
 ): Promise<Partial<WorkshopConstants>> {
   try {
-    const settings = await getChapterSettingsFor(chapterId);
-    return chapterRates(settings);
+    return (await getProjectionInputs(chapterId)).constants;
   } catch {
     return {};
   }
@@ -188,6 +194,28 @@ export async function settleExpiredState(
 
 export function sessionConstants(session: WorkshopSession): WorkshopConstants {
   return { ...DEFAULT_CONSTANTS, ...(session.constants ?? {}) };
+}
+
+/**
+ * The same, but with the chapter underneath instead of the shipped defaults.
+ *
+ * What the session stored still wins, because an admin who typed a figure
+ * into the panel meant it. The difference is what fills the gaps: a session
+ * created before a figure was asked for has nothing stored for it, and the
+ * shipped default is one particular chapter's. This is also what repairs the
+ * sessions that are already live -- the alternative was asking every chapter
+ * to reset its workshop, which would archive the contacts it had collected.
+ */
+export async function liveConstants(
+  session: WorkshopSession,
+): Promise<WorkshopConstants> {
+  let chapter: Partial<WorkshopConstants> = {};
+  try {
+    chapter = (await getProjectionInputs(session.chapterId)).constants;
+  } catch {
+    chapter = {};
+  }
+  return { ...DEFAULT_CONSTANTS, ...chapter, ...(session.constants ?? {}) };
 }
 
 export type ArchivedSession = {

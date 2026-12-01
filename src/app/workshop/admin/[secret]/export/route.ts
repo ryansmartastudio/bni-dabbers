@@ -9,6 +9,7 @@ import {
 } from "@/db/schema";
 import { isValidAdminSecretFor } from "@/lib/workshop/admin";
 import { OTHER_SEAT, TEAMS, getTeam } from "@/lib/workshop/config";
+import { getChapterTeams } from "@/lib/workshop/seats";
 import { getLiveSession } from "@/lib/workshop/session";
 
 export const dynamic = "force-dynamic";
@@ -142,6 +143,10 @@ export async function GET(
   const round1 = rows.filter((row) => row.round === 1);
   const round2 = rows.filter((row) => row.round === 2);
 
+  // The chapter's own seats. Twenty was the first chapter's number.
+  const chapterTeams = await getChapterTeams(chapterId);
+  const seatCount = chapterTeams.reduce((n, team) => n + team.seats.length, 0);
+
   const book = new ExcelJS.Workbook();
   book.creator = `${chapter.name} Growth Workshop`;
   book.created = new Date();
@@ -156,7 +161,7 @@ export async function GET(
     book,
     "Round 2",
     round2,
-    "Round 2 — all 20 seats open, so members filled gaps for other teams too.",
+    `Round 2 — all ${seatCount} seats open, so members filled gaps for other teams too.`,
   );
 
   // ---- Totals ----

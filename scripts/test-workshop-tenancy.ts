@@ -23,6 +23,7 @@ import { SITE_CHAPTER_SLUG } from "../src/lib/chapter-host";
 import { getBlockedNames } from "../src/lib/workshop/contacts";
 import {
   getLiveSession,
+  liveConstants,
   listWorkshopSessions,
 } from "../src/lib/workshop/session";
 import {
@@ -44,7 +45,12 @@ import {
 } from "../src/lib/workshop/seats";
 import { buildSeatIndex, seatTeamFor } from "../src/lib/crm/map-adapter";
 import { getWorkshopRoster } from "../src/lib/workshop/roster";
-import { MAX_SEATS_PER_TEAM, TEAMS, teamTargetFor } from "../src/lib/workshop/config";
+import {
+  DEFAULT_CONSTANTS,
+  MAX_SEATS_PER_TEAM,
+  TEAMS,
+  teamTargetFor,
+} from "../src/lib/workshop/config";
 import { getBoardSnapshot, validateInput } from "../src/lib/workshop/contacts";
 
 let pass = 0, fail = 0;
@@ -88,6 +94,14 @@ async function main() {
       meetingDay: "Tuesday",
       meetingStart: "07:00",
       meetingEnd: "08:30",
+      // Deliberately unlike the shipped defaults, and unlike each other, so
+      // a figure that leaked from somewhere else is visible as a wrong number
+      // rather than hiding behind a plausible one.
+      visitorRate: label === "alpha" ? "0.4" : "0.55",
+      conversionRate: label === "alpha" ? "0.11" : "0.19",
+      referralsGivenPerMember: "1.5",
+      referralsReceivedPerMember: "1.5",
+      tyfcbAmount: label === "alpha" ? "123456" : "654321",
     });
 
     await db.insert(members).values({
@@ -124,6 +138,25 @@ async function main() {
       (await getLiveSession(alpha)).id === liveAlpha.id);
     check("and asking twice does not create a second",
       (await getLiveSession(alpha)).id === liveAlpha.id);
+
+    console.log("\nThe closing slides argue from this chapter's figures");
+    // The four PALMS rates were taken from the chapter; the head count and
+    // the referral total were not, so they stayed at the shipped defaults --
+    // which are one particular chapter's. Those two are the numbers the room
+    // can check, which is what made it the worst of the six to get wrong.
+    const alphaNumbers = await liveConstants(liveAlpha);
+    check("the head count is this chapter's, not the default 34",
+      alphaNumbers.membersToday === 1,
+      String(alphaNumbers.membersToday));
+    check("the visitor rate is this chapter's",
+      alphaNumbers.visitorRate === 0.4, String(alphaNumbers.visitorRate));
+    check("the referral total is not the shipped chapter's",
+      alphaNumbers.tyfcbLast12Months !== DEFAULT_CONSTANTS.tyfcbLast12Months,
+      String(alphaNumbers.tyfcbLast12Months));
+    const bravoNumbers = await liveConstants(liveBravo);
+    check("and two chapters do not share one set",
+      bravoNumbers.visitorRate !== alphaNumbers.visitorRate,
+      `${bravoNumbers.visitorRate} vs ${alphaNumbers.visitorRate}`);
 
     const realChapter = await getChapterBySlug(SITE_CHAPTER_SLUG);
     check("the real chapter's live session is neither of them",

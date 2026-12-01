@@ -12,7 +12,7 @@ import {
   getLiveSession,
   listWorkshopSessions,
   resolveState,
-  sessionConstants,
+  liveConstants,
   settleExpiredState,
 } from "@/lib/workshop/session";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
@@ -85,7 +85,7 @@ export default async function WorkshopAdminPage({
     <AdminPanel
       secret={secret}
       initial={initial}
-      constants={sessionConstants(session)}
+      constants={await liveConstants(session)}
       totalContacts={board.totalContacts}
       joinUrl={getWorkshopJoinUrl(chapter.slug)}
       showSimulation={sim}

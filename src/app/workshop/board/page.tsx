@@ -8,7 +8,7 @@ import { listParticipants } from "@/lib/workshop/participants";
 import {
   getLiveSession,
   resolveState,
-  sessionConstants,
+  liveConstants,
   settleExpiredState,
 } from "@/lib/workshop/session";
 import { getChapterBranding } from "@/lib/settings";
@@ -69,7 +69,7 @@ export default async function WorkshopBoardPage({
       portalUrl={getWorkshopPortalUrl(chapter.slug)}
       portalPassword={session.portalPassword}
       chapterLogoUrl={settings.chapterLogoUrl}
-      constants={sessionConstants(session)}
+      constants={await liveConstants(session)}
       controlSecret={controlSecret}
     />
   );

@@ -203,16 +203,21 @@ export function AdminPanel({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {teams.map((team) => (
-            <div key={team.id} className="rounded-lg bg-surface-muted px-3 py-2">
-              <p className="text-xs font-semibold text-muted">{team.name}</p>
-              <p className="text-lg font-bold" style={{ color: team.accent }}>
-                {snapshot.points[team.id] ?? 0}
-              </p>
-            </div>
-          ))}
-        </div>
+        {/* Points per power team. A chapter that runs none is not competing
+            on them, so a row of four scores is four numbers nobody can act
+            on -- and it names a division of the room that does not exist. */}
+        {powerTeams ? (
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {teams.map((team) => (
+              <div key={team.id} className="rounded-lg bg-surface-muted px-3 py-2">
+                <p className="text-xs font-semibold text-muted">{team.name}</p>
+                <p className="text-lg font-bold" style={{ color: team.accent }}>
+                  {snapshot.points[team.id] ?? 0}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
 
       {next ? (
@@ -412,7 +417,13 @@ export function AdminPanel({
           </p>
         ) : null}
 
-        <RoundLengths secret={secret} snapshot={snapshot} disabled={isPending} onRun={run} />
+        <RoundLengths
+          secret={secret}
+          snapshot={snapshot}
+          powerTeams={powerTeams}
+          disabled={isPending}
+          onRun={run}
+        />
         <Constants secret={secret} constants={constants} disabled={isPending} onRun={run} />
       </Section>
 
@@ -557,14 +568,25 @@ function AdminButton({
   );
 }
 
+/**
+ * How long the clock runs.
+ *
+ * A chapter with no power teams never enters round 1 -- it has no teams to
+ * divide the room by, so the night is one extended round, and the state
+ * machine skips straight to round 2. A "Round 1" box on that chapter's panel
+ * is a setting that changes nothing, which is worse than a missing one: the
+ * host sets it, nothing happens, and they stop trusting the panel.
+ */
 function RoundLengths({
   secret,
   snapshot,
+  powerTeams,
   disabled,
   onRun,
 }: {
   secret: string;
   snapshot: WorkshopSnapshot;
+  powerTeams: boolean;
   disabled: boolean;
   onRun: (label: string, action: () => Promise<{ ok: boolean; error?: string }>) => void;
 }) {
@@ -573,19 +595,25 @@ function RoundLengths({
 
   return (
     <div className="mt-3 rounded-2xl border border-border bg-white p-5">
-      <h3 className="text-base font-bold text-foreground">Round lengths</h3>
+      <h3 className="text-base font-bold text-foreground">
+        {powerTeams ? "Round lengths" : "Round length"}
+      </h3>
       <div className="mt-3 flex flex-wrap items-end gap-3">
+        {powerTeams ? (
+          <label className="block">
+            <span className="mb-1 block text-xs font-semibold text-muted">Round 1</span>
+            <input
+              value={r1}
+              onChange={(e) => setR1(e.target.value)}
+              inputMode="numeric"
+              className="w-28 rounded-lg border border-border px-3 py-2 text-sm"
+            />
+          </label>
+        ) : null}
         <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">Round 1</span>
-          <input
-            value={r1}
-            onChange={(e) => setR1(e.target.value)}
-            inputMode="numeric"
-            className="w-28 rounded-lg border border-border px-3 py-2 text-sm"
-          />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">Round 2</span>
+          <span className="mb-1 block text-xs font-semibold text-muted">
+            {powerTeams ? "Round 2" : "Seconds on the clock"}
+          </span>
           <input
             value={r2}
             onChange={(e) => setR2(e.target.value)}
@@ -611,9 +639,9 @@ function RoundLengths({
 }
 
 const CONSTANT_FIELDS: Array<{ key: keyof WorkshopConstants; label: string; hint: string }> = [
-  { key: "membersToday", label: "Members today", hint: "From your Growth Plan" },
+  { key: "membersToday", label: "Members today", hint: "how many are in the room's chapter" },
   { key: "visitorRate", label: "Visitor rate", hint: "0.25 = a quarter come along" },
-  { key: "conversionRate", label: "Conversion rate", hint: "0.283 of visitors join" },
+  { key: "conversionRate", label: "Conversion rate", hint: "0.25 = a quarter of visitors join" },
   { key: "referralsGivenPerMemberMonth", label: "Referrals given", hint: "per member per month" },
   { key: "referralsReceivedPerMemberMonth", label: "Referrals received", hint: "per member per month" },
   { key: "tyfcbLast12Months", label: "TYFTB, last 12 months", hint: "in pounds" },
@@ -638,8 +666,8 @@ function Constants({
     <div className="mt-3 rounded-2xl border border-border bg-white p-5">
       <h3 className="text-base font-bold text-foreground">Closing slide numbers</h3>
       <p className="mt-1 text-sm text-muted">
-        These drive both closing slides. They come from the chapter&rsquo;s Growth Plan
-        and deliberately differ from the chapter&rsquo;s live published figures.
+        These drive both closing slides. They start from what was entered when
+        the chapter was set up; change them here and this session uses yours.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {CONSTANT_FIELDS.map((field) => (

@@ -1,7 +1,7 @@
 import { getRequestChapterId } from "@/lib/chapter-request";
 import { PortalApp } from "@/components/workshop/portal/portal-app";
 import { getChapterMessageFacts } from "@/lib/crm/message-facts";
-import { getLiveSession, sessionConstants } from "@/lib/workshop/session";
+import { getLiveSession, liveConstants } from "@/lib/workshop/session";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +28,7 @@ export default async function WorkshopPortalPage({
 
   return (
     <PortalApp
-      constants={sessionConstants(session)}
+      constants={await liveConstants(session)}
       facts={facts}
       requestedSessionId={requested}
     />
