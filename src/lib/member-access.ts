@@ -456,6 +456,49 @@ export async function requireChapterAdmin() {
  * error. It is almost always a stale link or a wrong bookmark, and their own
  * CRM is what they were looking for.
  */
+/**
+ * Which chapter a CRM request is for, as a decision on its own.
+ *
+ * Pulled out of requireChapterMember so it can be tested without a Clerk
+ * session, because the version that could not be tested was wrong twice:
+ * once reading the chapter from the member instead of the host, and once
+ * returning the right chapter beside a member that still carried the wrong
+ * one. Both were a single line, and both reached production.
+ */
+export type ChapterDecision =
+  | { kind: "use"; chapterId: string; platformAdmin: boolean }
+  | { kind: "theirs" }
+  | { kind: "no-member" };
+
+export function decideChapter(input: {
+  /** The chapter the HOST names, or null if it could not be resolved. */
+  requestedId: string | null;
+  /** The chapter the signed-in member belongs to, or null if no member row. */
+  memberChapterId: string | null;
+  memberActive: boolean;
+  isPlatformAdmin: boolean;
+}): ChapterDecision {
+  const { requestedId, memberChapterId, memberActive, isPlatformAdmin } = input;
+
+  if (
+    requestedId &&
+    memberChapterId &&
+    memberActive &&
+    requestedId !== memberChapterId &&
+    isPlatformAdmin
+  ) {
+    return { kind: "use", chapterId: requestedId, platformAdmin: true };
+  }
+
+  if (!memberChapterId || !memberActive) return { kind: "no-member" };
+
+  // On somebody else's address: send them to their own rather than show an
+  // error. It is almost always a stale link or a wrong bookmark.
+  if (requestedId && requestedId !== memberChapterId) return { kind: "theirs" };
+
+  return { kind: "use", chapterId: memberChapterId, platformAdmin: false };
+}
+
 export async function requireChapterMember() {
   const context = await requireAuth();
   const member = await getCurrentMember();
@@ -468,38 +511,42 @@ export async function requireChapterMember() {
   // the HOST, so what they are looking at is the chapter whose address they
   // typed -- the boundary is intact, they are simply allowed across it.
   // They keep their own member row -- it is who they are, and anything they
-  // write here is stamped with it. Only the chapter changes. A platform admin
-  // with no member row anywhere still lands on /my-profile below; everything
-  // in the CRM is written by a member, so there would be nobody to write as.
-  if (
-    requested &&
-    member &&
-    member.status === "active" &&
-    requested.id !== member.chapterId &&
-    (await isPlatformAdmin())
-  ) {
-    return {
-      ...context,
-      member,
-      chapterId: requested.id,
-      platformAdmin: true as const,
-    };
-  }
+  // write here is stamped with it. A platform admin with no member row
+  // anywhere still lands on /my-profile below; everything in the CRM is
+  // written by a member, so there would be nobody to write as.
+  //
+  // The member's OWN chapterId is overwritten with the host's, and that is
+  // the load-bearing line. Returning the right chapter beside the member was
+  // not enough: every page and action in the CRM reads `member.chapterId`,
+  // because until a second chapter existed those were the same thing. So the
+  // first attempt at this shipped a sidebar reading "BNI Dabbers" and 141
+  // Dabbers visitors at saltline-crm. One field that cannot be read wrongly
+  // beats twenty-six call sites that have to remember, and it closes the
+  // ones nobody has written yet.
+  const decision = decideChapter({
+    requestedId: requested?.id ?? null,
+    memberChapterId: member?.chapterId ?? null,
+    memberActive: member?.status === "active",
+    // Only asked when it could change the answer: it costs a Clerk call and
+    // a query, and almost every request is a member on their own address.
+    isPlatformAdmin:
+      requested && member && requested.id !== member.chapterId
+        ? await isPlatformAdmin()
+        : false,
+  });
 
-  if (!member || member.status !== "active") {
-    redirect("/my-profile");
-  }
+  if (decision.kind === "no-member") redirect("/my-profile");
 
-  if (requested && requested.id !== member.chapterId) {
-    const theirs = await getChapterById(member.chapterId);
+  if (decision.kind === "theirs") {
+    const theirs = await getChapterById(member!.chapterId);
     redirect(theirs ? `https://${chapterCrmHost(theirs.slug)}/` : "/my-profile");
   }
 
   return {
     ...context,
-    member,
-    chapterId: member.chapterId,
-    platformAdmin: false as const,
+    member: { ...member!, chapterId: decision.chapterId },
+    chapterId: decision.chapterId,
+    platformAdmin: decision.platformAdmin,
   };
 }
 

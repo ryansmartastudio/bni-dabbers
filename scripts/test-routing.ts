@@ -19,6 +19,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { crmHostAction } from "../src/lib/crm-host";
 import { toPlatformPath } from "../src/lib/chapter-host";
+import { decideChapter } from "../src/lib/member-access";
 import { isWorkshopPath, toWorkshopPath } from "../src/lib/workshop";
 
 let pass = 0, fail = 0;
@@ -198,6 +199,97 @@ function main() {
   check("/api/upload/file is not rewritten under /platform",
     toPlatformPath("/api/upload/file") === "/platform/api/upload/file" &&
     exists("/api/upload/file"));
+
+  // ---- Which chapter a CRM request is for -------------------------------
+  // The host decides, not the signed-in member. That sentence has been got
+  // wrong twice in production: first the member decided it outright, then
+  // the right chapter was returned beside a member still carrying the wrong
+  // one -- and every CRM page reads the member's. Both showed one chapter's
+  // pipeline at another chapter's address.
+  console.log("\nThe host decides which chapter a CRM request is for");
+  const DABBERS = "chapter-dabbers";
+  const SALTLINE = "chapter-saltline";
+
+  const ownAddress = decideChapter({
+    requestedId: DABBERS,
+    memberChapterId: DABBERS,
+    memberActive: true,
+    isPlatformAdmin: false,
+  });
+  check("a member on their own address gets their chapter",
+    ownAddress.kind === "use" && ownAddress.chapterId === DABBERS);
+  check("and is not treated as a platform admin",
+    ownAddress.kind === "use" && ownAddress.platformAdmin === false);
+
+  const wrongAddress = decideChapter({
+    requestedId: SALTLINE,
+    memberChapterId: DABBERS,
+    memberActive: true,
+    isPlatformAdmin: false,
+  });
+  check("a member on another chapter's address is sent to their own",
+    wrongAddress.kind === "theirs", wrongAddress.kind);
+
+  const superAdmin = decideChapter({
+    requestedId: SALTLINE,
+    memberChapterId: DABBERS,
+    memberActive: true,
+    isPlatformAdmin: true,
+  });
+  check("a platform admin gets the chapter the ADDRESS names",
+    superAdmin.kind === "use" && superAdmin.chapterId === SALTLINE,
+    JSON.stringify(superAdmin));
+  check("never the one their own member row belongs to",
+    !(superAdmin.kind === "use" && superAdmin.chapterId === DABBERS));
+  check("and is flagged as one, so admin-only pages open",
+    superAdmin.kind === "use" && superAdmin.platformAdmin === true);
+
+  check("an inactive member gets in nowhere, platform admin or not",
+    decideChapter({
+      requestedId: SALTLINE,
+      memberChapterId: DABBERS,
+      memberActive: false,
+      isPlatformAdmin: true,
+    }).kind === "no-member");
+  check("nor does somebody with no member row",
+    decideChapter({
+      requestedId: SALTLINE,
+      memberChapterId: null,
+      memberActive: false,
+      isPlatformAdmin: true,
+    }).kind === "no-member");
+
+  // ---- Hooks only run on the client -------------------------------------
+  // A fourth bug of its own shape. Two presentational components were given
+  // a hook that reads the chapter's name, and neither carried "use client".
+  // Nothing catches that: tsc is happy, eslint is happy, the production
+  // build succeeds -- it throws on the first render, and it took both
+  // chapters' workshops down. So the rule gets checked the only way it can
+  // be, by reading the files.
+  console.log("\nA component that uses a hook says so");
+  const HOOK =
+    /\buse(State|Effect|LayoutEffect|Context|Transition|Memo|Callback|Ref|Reducer|ReducedMotion|Router|SearchParams|Pathname|ChapterName|ChapterTeams|PowerTeams|SeatLabel)\s*\(/;
+
+  function walk(dir: string): string[] {
+    return readdirSync(dir).flatMap((entry) => {
+      const full = join(dir, entry);
+      if (statSync(full).isDirectory()) return walk(full);
+      return full.endsWith(".tsx") || full.endsWith(".ts") ? [full] : [];
+    });
+  }
+
+  const offenders = [...walk("src/components"), ...walk("src/app")].filter(
+    (file) => {
+      const text = readFileSync(file, "utf8");
+      if (!HOOK.test(text)) return false;
+      // The directive has to be the first thing in the file, before imports.
+      return !/^\s*(\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*["']use client["']/.test(
+        text,
+      );
+    },
+  );
+  check("no server component calls a hook", offenders.length === 0,
+    offenders.join(", "));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   if (fail > 0) process.exit(1);

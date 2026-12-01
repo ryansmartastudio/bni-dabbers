@@ -1,3 +1,10 @@
+"use client";
+
+// A hook reads the chapter's name from context, which makes this a client
+// component. It renders inside the workshop layout's provider on every
+// workshop page, so a server render of it throws -- which is exactly what
+// shipped, and took both chapters' workshops down with it. The compiler
+// cannot see this; the rule it broke is a runtime one.
 import Link from "next/link";
 import { useChapterName } from "@/components/workshop/teams-context";
 
