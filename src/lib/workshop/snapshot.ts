@@ -1,4 +1,4 @@
-import type { TeamId } from "@/lib/workshop/config";
+import type { TeamId, TeamSlot } from "@/lib/workshop/config";
 import type { WorkshopState } from "@/lib/workshop/session";
 
 /**
@@ -31,7 +31,7 @@ export type WorkshopSnapshot = {
     points: number;
   }>;
   /** Who has signed in, so Harry can see the room filling before he starts. */
-  participants: Array<{ name: string; team: TeamId }>;
+  participants: Array<{ name: string; team: TeamSlot }>;
   /**
    * How many groups of ten have landed. Lets the board fire its celebration
    * without being told the running total, which stays hidden until the end.

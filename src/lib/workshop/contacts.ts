@@ -8,8 +8,10 @@ import {
   POINTS_TRIPLE,
   TEAMS,
   getTeam,
+  NO_TEAM,
   isTeamId,
   type Team,
+  type TeamSlot,
   type TeamId,
 } from "@/lib/workshop/config";
 import {
@@ -74,7 +76,8 @@ export type SubmitResult =
   | { ok: false; error: string };
 
 type ValidInput = Omit<SubmitInput, "submitterTeam" | "seatTeam"> & {
-  submitterTeam: TeamId;
+  // May be NO_TEAM: the seat always has a team, the submitter need not.
+  submitterTeam: TeamSlot;
   seatTeam: TeamId;
 };
 
@@ -82,9 +85,24 @@ type ValidInput = Omit<SubmitInput, "submitterTeam" | "seatTeam"> & {
 export function validateInput(
   input: SubmitInput,
   teams: readonly Team[] = TEAMS,
+  powerTeams = true,
 ): { ok: true; value: ValidInput } | { ok: false; error: string } {
-  if (!isTeamId(input.submitterTeam) || !isTeamId(input.seatTeam)) {
-    return { ok: false, error: "Pick your power team before adding a contact." };
+  // The SEAT always belongs to a team: seats stay grouped under the four
+  // headings whether or not anybody belongs to one. The SUBMITTER only does
+  // when the chapter runs power teams.
+  if (!isTeamId(input.seatTeam)) {
+    return { ok: false, error: "Pick which key seat this contact fits." };
+  }
+  const submitterOk = powerTeams
+    ? isTeamId(input.submitterTeam)
+    : input.submitterTeam === NO_TEAM;
+  if (!submitterOk) {
+    return {
+      ok: false,
+      error: powerTeams
+        ? "Pick your power team before adding a contact."
+        : "Sign in before adding a contact.",
+    };
   }
 
   // Bounded by THIS team's seats rather than by a constant five. A chapter
@@ -119,7 +137,7 @@ export function validateInput(
     ok: true,
     value: {
       ...input,
-      submitterTeam: input.submitterTeam,
+      submitterTeam: input.submitterTeam as TeamSlot,
       seatTeam: input.seatTeam,
       contactName: name,
       company,
@@ -173,8 +191,9 @@ export async function submitContact(
   input: SubmitInput,
   blockedNames: string[],
   teams: readonly Team[] = TEAMS,
+  powerTeams = true,
 ): Promise<SubmitResult> {
-  const parsed = validateInput(input, teams);
+  const parsed = validateInput(input, teams, powerTeams);
   if (!parsed.ok) return parsed;
   const value = parsed.value;
 

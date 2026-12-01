@@ -11,6 +11,7 @@ import { getWorkshopRoster } from "@/lib/workshop/roster";
 import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
 import { getLiveSession, resolveState, roundNumber } from "@/lib/workshop/session";
 import { getChapterTeams } from "@/lib/workshop/seats";
+import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
 
 export type SubmitResponse = {
   ok: boolean;
@@ -36,17 +37,28 @@ export async function addWorkshopContact(
     return { ok: false, error: "That round has closed. Look at the big screen." };
   }
 
-  // Round 1 is own-team only; the client hides other teams but the server decides.
-  if (round === 1 && input.seatTeam !== input.submitterTeam) {
+  const chapterId = await getRequestChapterId();
+  const [blocked, teams, powerTeams] = await Promise.all([
+    getBlockedNames(chapterId),
+    getChapterTeams(chapterId),
+    chapterUsesPowerTeams(chapterId),
+  ]);
+
+  // Round 1 is own-team only; the client hides other teams but the server
+  // decides. A chapter without power teams has no own team, and no round 1
+  // either -- the rule has nothing to enforce.
+  if (powerTeams && round === 1 && input.seatTeam !== input.submitterTeam) {
     return { ok: false, error: "Round 1 is your own team's seats only." };
   }
 
-  const chapterId = await getRequestChapterId();
-  const [blocked, teams] = await Promise.all([
-    getBlockedNames(chapterId),
-    getChapterTeams(chapterId),
-  ]);
-  const result = await submitContact(session.id, round, input, blocked, teams);
+  const result = await submitContact(
+    session.id,
+    round,
+    input,
+    blocked,
+    teams,
+    powerTeams,
+  );
 
   if (!result.ok) return { ok: false, error: result.error };
 

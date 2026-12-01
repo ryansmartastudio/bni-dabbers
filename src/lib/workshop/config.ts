@@ -152,6 +152,30 @@ export function isTeamId(value: string): value is TeamId {
   return TEAMS.some((team) => team.id === value);
 }
 
+/**
+ * A member who belongs to no power team.
+ *
+ * Not a missing value and not a fifth team: a chapter of ten has no power
+ * teams to divide, so round one -- which exists to make members fill their
+ * OWN team's seats first -- has nothing to divide either. Their members sign
+ * in, pick a seat and add a contact.
+ *
+ * The SEATS stay grouped under the four headings, because that is how the
+ * board reads and how the CRM map files a trade. It is only people who stop
+ * belonging to one.
+ *
+ * Stored rather than left null so the column keeps its NOT NULL and every
+ * scoring path skips it naturally -- isTeamId says no, which is the right
+ * answer to "which team gets these points".
+ */
+export const NO_TEAM = "none";
+
+export type TeamSlot = TeamId | typeof NO_TEAM;
+
+export function isTeamSlot(value: string): value is TeamSlot {
+  return value === NO_TEAM || isTeamId(value);
+}
+
 /** The seat's display name, or the typed category for an "Other" contact. */
 export function seatLabel(teamId: string, seatIndex: number): string | null {
   const team = getTeam(teamId);

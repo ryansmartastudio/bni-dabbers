@@ -2,7 +2,12 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { members } from "@/db/schema";
 import { getSiteChapterId } from "@/lib/chapters";
-import { isTeamId, type TeamId } from "@/lib/workshop/config";
+import {
+  NO_TEAM,
+  isTeamId,
+  type TeamId,
+  type TeamSlot,
+} from "@/lib/workshop/config";
 import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
 
 /**
@@ -51,7 +56,7 @@ const FALLBACK_ROSTER: RosterMember[] = TEAM_BY_MEMBER.flatMap((group) =>
 export type RosterMember = {
   name: string;
   seat: string;
-  team: TeamId;
+  team: TeamSlot;
 };
 
 export function teamForMember(name: string): TeamId | null {
@@ -80,6 +85,7 @@ export function memberKey(name: string): string {
  */
 export async function getWorkshopRoster(
   chapterId: string,
+  powerTeams = true,
 ): Promise<RosterMember[]> {
   try {
     const rows = await db
@@ -102,6 +108,12 @@ export async function getWorkshopRoster(
     return rows
       .flatMap((row) => {
         const name = `${row.first} ${row.last}`.trim();
+        // Without power teams there is nothing to be left out of, so the
+        // sign-in list is simply everybody. With them, a member who has not
+        // been placed stays off it, as the night has always worked.
+        if (!powerTeams) {
+          return [{ name, seat: row.seat ?? "", team: NO_TEAM as TeamSlot }];
+        }
         const team = isTeamId(row.powerTeam ?? "") ? (row.powerTeam as TeamId) : null;
         return team ? [{ name, seat: row.seat ?? "", team }] : [];
       })

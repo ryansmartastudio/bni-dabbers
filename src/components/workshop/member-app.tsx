@@ -17,7 +17,9 @@ import {
   NAMES_PER_SEAT,
   OTHER_SEAT,
   getTeam,
+  isTeamId,
   type TeamId,
+  type TeamSlot,
 } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { RosterMember } from "@/lib/workshop/roster";
@@ -70,7 +72,7 @@ export function MemberApp({
   const [confettiKey, setConfettiKey] = useState(0);
   const [isPending, startTransition] = useTransition();
 
-  function join(name: string, team: TeamId) {
+  function join(name: string, team: TeamSlot) {
     buzz(10);
     setJoinError(null);
     startTransition(async () => {
@@ -141,7 +143,7 @@ export function MemberApp({
     });
   }
 
-  function joinAsGuest(name: string, company: string, team: TeamId) {
+  function joinAsGuest(name: string, company: string, team: TeamSlot) {
     buzz(10);
     setJoinError(null);
     startTransition(async () => {
@@ -253,7 +255,7 @@ export function MemberApp({
                 onMove={() => setMovingTeam((v) => !v)}
                 onPickTeam={(team) => identity && join(identity.name, team)}
               />
-              <HoldingScreen state={snapshot.state} points={snapshot.points[myTeam] ?? 0} round1Seconds={snapshot.round1Seconds} />
+              <HoldingScreen state={snapshot.state} points={isTeamId(myTeam) ? (snapshot.points[myTeam] ?? 0) : 0} round1Seconds={snapshot.round1Seconds} />
             </Step>
           ) : !chosen ? (
             <Step key="seats" reduced={reduced}>
@@ -422,7 +424,7 @@ function TeamChip({
   onMove,
   onPickTeam,
 }: {
-  identity: { name: string; team: TeamId } | null;
+  identity: { name: string; team: TeamSlot } | null;
   moving: boolean;
   pending: boolean;
   reduced: boolean;
@@ -529,16 +531,20 @@ function SeatList({
   onPick,
 }: {
   snapshot: WorkshopSnapshot;
-  myTeam: TeamId;
+  myTeam: TeamSlot;
   allTeams: boolean;
   justFilled: string | null;
   reduced: boolean;
   onPick: (pick: Chosen) => void;
 }) {
   const chapterTeams = useChapterTeams();
-  const teams = allTeams
-    ? chapterTeams
-    : chapterTeams.filter((t) => t.id === myTeam);
+  // Somebody with no power team has no "own team" to be restricted to, so
+  // every seat is theirs to fill -- which is the whole shape of the night
+  // for a chapter that does not run teams.
+  const teams =
+    allTeams || !isTeamId(myTeam)
+      ? chapterTeams
+      : chapterTeams.filter((t) => t.id === myTeam);
 
   return (
     <div className="mt-4 space-y-5">

@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { TEAMS } from "@/lib/workshop/config";
-import { getTeam, type TeamId } from "@/lib/workshop/config";
+import { getTeam, type TeamId, type TeamSlot } from "@/lib/workshop/config";
 import { normaliseText } from "@/lib/workshop/normalise";
 import type { RosterMember } from "@/lib/workshop/roster";
 
@@ -12,8 +12,8 @@ type JoinStepProps = {
   reduced: boolean;
   pending: boolean;
   error: string | null;
-  onJoin: (name: string, team: TeamId) => void;
-  onJoinAsGuest: (name: string, company: string, team: TeamId) => void;
+  onJoin: (name: string, team: TeamSlot) => void;
+  onJoinAsGuest: (name: string, company: string, team: TeamSlot) => void;
 };
 
 /**

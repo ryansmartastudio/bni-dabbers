@@ -1,11 +1,11 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { TEAMS, type TeamId } from "@/lib/workshop/config";
+import { isTeamSlot, type TeamSlot } from "@/lib/workshop/config";
 
 const STORAGE_KEY = "bni-workshop-identity";
 
-export type Identity = { name: string; team: TeamId; sessionId: string };
+export type Identity = { name: string; team: TeamSlot; sessionId: string };
 
 const listeners = new Set<() => void>();
 let cached: Identity | null | undefined;
@@ -16,7 +16,9 @@ function read(): Identity | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<Identity>;
     if (!parsed?.name || !parsed?.team) return null;
-    if (!TEAMS.some((t) => t.id === parsed.team)) return null;
+    // NO_TEAM is a valid identity: a chapter without power teams has
+    // nobody to belong to one.
+    if (!isTeamSlot(parsed.team)) return null;
     // An identity saved before sessions were tracked counts as stale.
     return { name: parsed.name, team: parsed.team, sessionId: parsed.sessionId ?? "" };
   } catch {

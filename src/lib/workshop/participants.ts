@@ -1,10 +1,10 @@
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { workshopParticipants } from "@/db/schema";
-import { isTeamId, type TeamId } from "@/lib/workshop/config";
+import { isTeamSlot, type TeamSlot } from "@/lib/workshop/config";
 import { memberKey } from "@/lib/workshop/roster";
 
-export type Participant = { name: string; team: TeamId };
+export type Participant = { name: string; team: TeamSlot };
 
 /**
  * Records a member as being in the room.
@@ -20,7 +20,8 @@ export async function joinWorkshop(
 ): Promise<{ ok: boolean; error?: string }> {
   const trimmed = name.trim();
   if (!trimmed) return { ok: false, error: "Pick your name from the list." };
-  if (!isTeamId(team)) return { ok: false, error: "Pick your power team." };
+  // NO_TEAM is allowed: a chapter without power teams has nobody to pick.
+  if (!isTeamSlot(team)) return { ok: false, error: "Pick your power team." };
 
   await db
     .insert(workshopParticipants)
@@ -41,8 +42,8 @@ export async function listParticipants(sessionId: string): Promise<Participant[]
     .orderBy(asc(workshopParticipants.joinedAt));
 
   return rows
-    .filter((row) => isTeamId(row.team))
-    .map((row) => ({ name: row.name, team: row.team as TeamId }));
+    .filter((row) => isTeamSlot(row.team))
+    .map((row) => ({ name: row.name, team: row.team as TeamSlot }));
 }
 
 /** Removes a member from the room, so the board stops counting them. */
