@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { memberInvites, members, type Member } from "@/db/schema";
 import { getRoleFromClaims, requireAuth, type UserRole } from "@/lib/auth";
-import { getSiteChapterId } from "@/lib/chapters";
+import { getChapterById, getSiteChapterId } from "@/lib/chapters";
+import { getRequestChapter } from "@/lib/chapter-request";
+import { chapterCrmHost } from "@/lib/chapter-host";
 import { ENQUIRY_TO_EMAIL } from "@/lib/constants";
 import {
   buildMemberLinkedAdminNotice,
@@ -435,12 +437,35 @@ export async function requireChapterAdmin() {
   return context;
 }
 
+/**
+ * A member, of the chapter whose address this is.
+ *
+ * The second half of that sentence was missing, and it mattered. The chapter
+ * came from the signed-in MEMBER and the host was never consulted -- so a
+ * Dabbers member opening another chapter's CRM was shown Dabbers' pipeline
+ * at that chapter's address, and anything they did there would have been
+ * written to Dabbers while the address said otherwise.
+ *
+ * No chapter's data reached another chapter's members: everybody saw their
+ * own. But the host is the whole basis of keeping chapters apart, and a host
+ * that decides nothing is not a boundary.
+ *
+ * Somebody on the wrong address is sent to their own, rather than shown an
+ * error. It is almost always a stale link or a wrong bookmark, and their own
+ * CRM is what they were looking for.
+ */
 export async function requireChapterMember() {
   const context = await requireAuth();
   const member = await getCurrentMember();
 
   if (!member || member.status !== "active") {
     redirect("/my-profile");
+  }
+
+  const requested = await getRequestChapter();
+  if (requested && requested.id !== member.chapterId) {
+    const theirs = await getChapterById(member.chapterId);
+    redirect(theirs ? `https://${chapterCrmHost(theirs.slug)}/` : "/my-profile");
   }
 
   return { ...context, member, chapterId: member.chapterId };

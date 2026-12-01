@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { members } from "@/db/schema";
 import { getSiteChapterId } from "@/lib/chapters";
+import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
 import {
   NO_TEAM,
   isTeamId,
@@ -85,8 +86,16 @@ export function memberKey(name: string): string {
  */
 export async function getWorkshopRoster(
   chapterId: string,
-  powerTeams = true,
+  /**
+   * Left undefined, the chapter is asked. That default is deliberate: this
+   * has five call sites, every one of them had to be told, and a wrong
+   * answer here is a workshop whose sign-in screen says "0 members in the
+   * chapter" on the night. A default that is silently wrong for a new
+   * chapter is worse than no default, so there isn't one any more.
+   */
+  powerTeams?: boolean,
 ): Promise<RosterMember[]> {
+  const usesTeams = powerTeams ?? (await chapterUsesPowerTeams(chapterId));
   try {
     const rows = await db
       .select({
@@ -111,7 +120,7 @@ export async function getWorkshopRoster(
         // Without power teams there is nothing to be left out of, so the
         // sign-in list is simply everybody. With them, a member who has not
         // been placed stays off it, as the night has always worked.
-        if (!powerTeams) {
+        if (!usesTeams) {
           return [{ name, seat: row.seat ?? "", team: NO_TEAM as TeamSlot }];
         }
         const team = isTeamId(row.powerTeam ?? "") ? (row.powerTeam as TeamId) : null;

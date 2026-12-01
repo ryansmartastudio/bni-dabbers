@@ -44,6 +44,12 @@ export const getChapterBySlug = cache(async (
   return row ?? null;
 });
 
+/** One chapter by id, for turning a member's chapter into an address. */
+export const getChapterById = cache(async (id: string): Promise<Chapter | null> => {
+  const row = await db.query.chapters.findFirst({ where: eq(chapters.id, id) });
+  return row ?? null;
+});
+
 /** The chapter this deployment's marketing site belongs to. */
 export async function getSiteChapter(): Promise<Chapter> {
   const row = await getChapterBySlug(SITE_CHAPTER_SLUG);

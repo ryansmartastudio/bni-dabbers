@@ -181,13 +181,22 @@ async function main() {
         // The thing that would otherwise break first: the sign-in list drops
         // members who have no power team, so a chapter with none would have
         // had a workshop nobody could join.
-        const roster = await getWorkshopRoster(small.chapterId, false);
+        // Called the way the workshop page calls it -- with no flag -- which
+        // is where this broke: every call site defaulted to "with teams", so
+        // a teamless chapter's sign-in screen said "0 members in the
+        // chapter" on the night. The function asks the chapter now.
+        const roster = await getWorkshopRoster(small.chapterId);
         check("everybody is on the sign-in list anyway",
           roster.length === 1 && roster[0]?.name === "Tess Small",
           JSON.stringify(roster));
         check("and they belong to no team", roster[0]?.team === NO_TEAM);
         check("with teams on, the same member is dropped",
           (await getWorkshopRoster(small.chapterId, true)).length === 0);
+        // And the chapter that DOES run teams still gets the filtered list
+        // when asked the same way, so the default is not simply "everybody".
+        check("a chapter that runs teams still filters, asked the same way",
+          (await getWorkshopRoster(created.chapterId)).length === 0,
+          String((await getWorkshopRoster(created.chapterId)).length));
 
         const contact = {
           contactName: "A Visitor", company: "Co", category: "Builder",
