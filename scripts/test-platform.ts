@@ -19,8 +19,12 @@ import { readMemberCsv } from "../src/lib/platform/member-csv";
 import { isValidAdminSecretFor } from "../src/lib/workshop/admin";
 import { getChapterTeams } from "../src/lib/workshop/seats";
 import { getChapterSettingsFor } from "../src/lib/settings";
+import { chapterUsesPowerTeams } from "../src/lib/workshop/power-teams";
+import { getWorkshopRoster } from "../src/lib/workshop/roster";
+import { validateInput } from "../src/lib/workshop/contacts";
+import { NO_TEAM } from "../src/lib/workshop/config";
 import { getProjectionInputs } from "../src/lib/crm/projections";
-import { DEFAULT_CONSTANTS } from "../src/lib/workshop/config";
+import { DEFAULT_CONSTANTS, TEAMS } from "../src/lib/workshop/config";
 
 let pass = 0, fail = 0;
 function check(label: string, ok: boolean, detail = "") {
@@ -146,6 +150,56 @@ async function main() {
     // the sync, not fall back to another chapter's total.
     check("and it has no sync URL to inherit somebody else's total",
       settings.tyfcbSourceUrl === null, String(settings.tyfcbSourceUrl));
+
+    console.log("\nA chapter can run without power teams");
+    check("a chapter created with them keeps them",
+      (await chapterUsesPowerTeams(created.chapterId)) === true);
+
+    const small = await createChapter({
+      name: "Throwaway Small Test",
+      slug: `${slug}-small`,
+      venueName: "A Room", venueAddress: "Nowhere",
+      meetingDay: "Tuesday", meetingStart: "07:00", meetingEnd: "08:30",
+      powerTeamsEnabled: false,
+      members: [
+        { firstName: "Tess", lastName: "Small", email: `${slug}-tess@example.test` },
+      ],
+    });
+    if (!small.ok) {
+      check("the small chapter was created", false, small.error);
+    } else {
+      try {
+        check("the small chapter was created", true);
+        check("and it runs without power teams",
+          (await chapterUsesPowerTeams(small.chapterId)) === false);
+
+        // The thing that would otherwise break first: the sign-in list drops
+        // members who have no power team, so a chapter with none would have
+        // had a workshop nobody could join.
+        const roster = await getWorkshopRoster(small.chapterId, false);
+        check("everybody is on the sign-in list anyway",
+          roster.length === 1 && roster[0]?.name === "Tess Small",
+          JSON.stringify(roster));
+        check("and they belong to no team", roster[0]?.team === NO_TEAM);
+        check("with teams on, the same member is dropped",
+          (await getWorkshopRoster(small.chapterId, true)).length === 0);
+
+        const contact = {
+          contactName: "A Visitor", company: "Co", category: "Builder",
+          phone: "", email: "", website: "", notes: "",
+          submitterName: "Tess Small", seatTeam: "pt" as const, seatIndex: 0,
+        };
+        check("somebody with no team may still add a contact",
+          validateInput({ ...contact, submitterTeam: NO_TEAM }, TEAMS, false).ok);
+        // And the reverse, so the flag is not merely decorative.
+        check("but not in a chapter that runs teams",
+          !validateInput({ ...contact, submitterTeam: NO_TEAM }, TEAMS, true).ok);
+        check("where a real team is still required",
+          validateInput({ ...contact, submitterTeam: "pt" }, TEAMS, true).ok);
+      } finally {
+        await db.delete(chapters).where(eq(chapters.id, small.chapterId));
+      }
+    }
 
     console.log("\nIts own PALMS figures, not this chapter's");
     check("the visitor rate is its own", Number(settings.visitorRate) === 0.4);

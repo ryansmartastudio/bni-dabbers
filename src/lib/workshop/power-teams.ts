@@ -22,10 +22,6 @@ export async function chapterUsesPowerTeams(chapterId: string): Promise<boolean>
 }
 
 /** Reads the flag off a settings row already in hand. */
-export function powerTeamsFrom(settings: Record<string, unknown>): boolean {
-  // Declared loosely until 0027 has run against production and the column is
-  // declared in the schema: an undefined value means "as every chapter has
-  // always run", which is with teams.
-  const value = settings.powerTeamsEnabled;
-  return value === undefined || value === null ? true : Boolean(value);
+export function powerTeamsFrom(settings: { powerTeamsEnabled: boolean }): boolean {
+  return settings.powerTeamsEnabled;
 }

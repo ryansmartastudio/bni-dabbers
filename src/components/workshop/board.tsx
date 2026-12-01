@@ -12,13 +12,17 @@ import { Odometer } from "@/components/workshop/odometer";
 import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
 import {
   NAMES_PER_SEAT,
+  chapterTargetFor,
   teamTargetFor,
   getTeam,
   type WorkshopConstants,
 } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
-import { useChapterTeams } from "@/components/workshop/teams-context";
+import {
+  useChapterTeams,
+  usePowerTeams,
+} from "@/components/workshop/teams-context";
 
 const POLL_MS = 1000;
 
@@ -136,19 +140,36 @@ export function Board({
   }, [snapshot.milestones]);
 
   const teams = useChapterTeams();
-  const leaderPoints = Math.max(...teams.map((t) => snapshot.points[t.id] ?? 0));
+  const powerTeams = usePowerTeams();
+  const leaderPoints = powerTeams
+    ? Math.max(...teams.map((t) => snapshot.points[t.id] ?? 0))
+    : 0;
   const roundOpen = snapshot.state === "round1" || snapshot.state === "round2";
   const latest = snapshot.recent[0];
 
-  const roundLabel = {
-    waiting: "Round 1 · own team seats",
-    round1: "Round 1 · own team seats",
-    break: "Next: round 2 · any seat",
-    round2: "Round 2 · any seat",
-    ended: "Final scores",
-    slide1: "Final scores",
-    slide2: "Final scores",
-  }[snapshot.state];
+  // Without power teams there is no round one to be in the middle of, and
+  // no "own team" to be held to, so the labels stop naming either.
+  const roundLabel = (
+    powerTeams
+      ? {
+          waiting: "Round 1 · own team seats",
+          round1: "Round 1 · own team seats",
+          break: "Next: round 2 · any seat",
+          round2: "Round 2 · any seat",
+          ended: "Final scores",
+          slide1: "Final scores",
+          slide2: "Final scores",
+        }
+      : {
+          waiting: "Ready to start",
+          round1: "Any seat",
+          break: "Any seat",
+          round2: "Any seat",
+          ended: "The room's total",
+          slide1: "The room's total",
+          slide2: "The room's total",
+        }
+  )[snapshot.state];
 
   const displayClock = roundOpen
     ? formatClock(secondsLeft)
@@ -236,8 +257,12 @@ export function Board({
               <h2 className="workshop-board-team">{team.name}</h2>
 
               <div className="flex items-baseline justify-between">
-                <Odometer value={points} className="workshop-board-points" />
-                <span className="workshop-board-points-label">points</span>
+                {powerTeams ? (
+                  <>
+                    <Odometer value={points} className="workshop-board-points" />
+                    <span className="workshop-board-points-label">points</span>
+                  </>
+                ) : null}
               </div>
 
               <div className="workshop-board-bar">
@@ -361,6 +386,8 @@ function BoardOverlay({
   joinUrl: string;
   reduced: boolean;
 }) {
+  const powerTeams = usePowerTeams();
+  const roomTarget = chapterTargetFor(useChapterTeams());
   const show =
     snapshot.state === "waiting" ||
     snapshot.state === "break" ||
@@ -379,7 +406,7 @@ function BoardOverlay({
         <Lobby snapshot={snapshot} joinUrl={joinUrl} reduced={reduced} />
       ) : snapshot.state === "break" ? (
         <>
-          <h2>Round 2: any seat</h2>
+          <h2>{powerTeams ? "Round 2: any seat" : "Any seat"}</h2>
           <p>
             All 20 seats are now open to everyone. Fill the gaps for other teams. Seats
             that are already full score triple points.
@@ -392,7 +419,17 @@ function BoardOverlay({
             className="workshop-board-total is-compact"
           />
           <p className="workshop-board-total-label">potential new visitors to invite</p>
-          <Leaderboard points={snapshot.points} reduced={reduced} />
+          {/* No ranking without power teams. A room of ten all know each
+              other, and a visible table of who did least lands badly -- the
+              target is something to beat together instead. */}
+          {powerTeams ? (
+            <Leaderboard points={snapshot.points} reduced={reduced} />
+          ) : (
+            <p className="workshop-board-progress">
+              {snapshot.totalContacts ?? 0} of {roomTarget} seats filled across
+              the room
+            </p>
+          )}
         </>
       ) : null}
     </motion.div>

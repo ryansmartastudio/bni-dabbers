@@ -37,6 +37,9 @@ export function NewChapterForm({ template }: { template: Team[] }) {
     referralsReceivedPerMember: "",
     membersCsv: "",
   });
+  // A big chapter divides into power teams and runs two rounds; a small one
+  // has nothing to divide and runs one.
+  const [powerTeams, setPowerTeams] = useState(true);
   // A list per team, not a fixed grid: chapters have different numbers of
   // seats open, and the twenty here are only a starting point.
   const [seats, setSeats] = useState<Record<string, string[]>>(() => {
@@ -62,7 +65,11 @@ export function NewChapterForm({ template }: { template: Team[] }) {
   function submit() {
     setError(null);
     startTransition(async () => {
-      const payload: ChapterFormValues = { ...values, seats };
+      const payload: ChapterFormValues = {
+        ...values,
+        seats,
+        powerTeamsEnabled: powerTeams,
+      };
       const result = await createChapterAction(payload);
       if (!result.ok) {
         setError(result.error);
@@ -276,8 +283,36 @@ export function NewChapterForm({ template }: { template: Team[] }) {
       </Section>
 
       <Section
+        title="How their night runs"
+        note="Round one exists to make members fill their own power team's seats first. A chapter too small to have power teams has nothing to divide, so it runs one longer round instead."
+      >
+        <label className="flex cursor-pointer items-start gap-3">
+          <input
+            type="checkbox"
+            checked={powerTeams}
+            onChange={(event) => setPowerTeams(event.target.checked)}
+            className="mt-0.5 size-4 shrink-0"
+          />
+          <span>
+            <span className="block text-sm font-bold text-foreground">
+              They have power teams
+            </span>
+            <span className="block text-xs text-muted">
+              {powerTeams
+                ? "Two rounds: four minutes on their own team's seats, then two on any seat. Teams are scored against each other."
+                : "One round of six minutes, any seat, with no team scoring \u2014 just a total for the room. Members sign in, pick a seat and add a contact."}
+            </span>
+          </span>
+        </label>
+      </Section>
+
+      <Section
         title="Their open seats"
-        note="Pre-filled with Dabbers' twenty as a starting point. Rename any that do not match — the pipeline map files a visitor's trade by these names."
+        note={
+          powerTeams
+            ? "Pre-filled with Dabbers' twenty as a starting point. Rename any that do not match — the pipeline map files a visitor's trade by these names."
+            : "Pre-filled with Dabbers' twenty as a starting point. The four headings stay as a way of grouping seats on the board, even though nobody belongs to one."
+        }
       >
         <div className="space-y-4">
           {template.map((team) => {

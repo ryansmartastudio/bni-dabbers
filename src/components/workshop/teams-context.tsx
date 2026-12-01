@@ -21,18 +21,35 @@ import { TEAMS, type Team } from "@/lib/workshop/config";
  */
 const ChapterTeamsContext = createContext<Team[]>(TEAMS);
 
+/**
+ * Whether this chapter runs the night with power teams.
+ *
+ * Travels with the seats because every screen that asks one asks the other,
+ * and because they come from the same place and change at the same time.
+ * Defaults to true -- with teams is how every chapter has always run.
+ */
+const PowerTeamsContext = createContext<boolean>(true);
+
 export function ChapterTeamsProvider({
   teams,
+  powerTeams = true,
   children,
 }: {
   teams: Team[];
+  powerTeams?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <ChapterTeamsContext.Provider value={teams}>
-      {children}
+      <PowerTeamsContext.Provider value={powerTeams}>
+        {children}
+      </PowerTeamsContext.Provider>
     </ChapterTeamsContext.Provider>
   );
+}
+
+export function usePowerTeams(): boolean {
+  return useContext(PowerTeamsContext);
 }
 
 export function useChapterTeams(): Team[] {

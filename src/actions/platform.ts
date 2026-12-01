@@ -28,6 +28,7 @@ export type ChapterFormValues = {
   meetingEnd: string;
   websiteUrl: string;
   chapterLogoUrl: string;
+  powerTeamsEnabled: boolean;
   tyfcbAmount: string;
   visitorRate: string;
   conversionRate: string;
@@ -74,6 +75,7 @@ export async function createChapterAction(
     meetingEnd: values.meetingEnd,
     websiteUrl: values.websiteUrl,
     chapterLogoUrl: values.chapterLogoUrl.trim() || null,
+    powerTeamsEnabled: values.powerTeamsEnabled,
     tyfcbAmount: values.tyfcbAmount.trim() || null,
     visitorRate: values.visitorRate.trim() || null,
     conversionRate: values.conversionRate.trim() || null,

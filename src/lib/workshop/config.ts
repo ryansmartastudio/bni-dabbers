@@ -41,6 +41,14 @@ export const POINTS_NORMAL = 1;
 export const POINTS_TRIPLE = 3;
 
 /** Round lengths in seconds. Round 2 only starts when an admin presses the button. */
+/**
+ * One extended round, for a chapter that runs no power teams.
+ *
+ * Six minutes: the same total time on the clock as the two rounds it
+ * replaces, which is a known quantity rather than a guess.
+ */
+export const SINGLE_ROUND_SECONDS = 360;
+
 export const ROUND_DURATIONS = { round1: 240, round2: 120 } as const;
 
 /** A full-screen celebration fires on the board every time this many land. */

@@ -18,7 +18,10 @@ import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
 import { type WorkshopConstants } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
-import { useChapterTeams } from "@/components/workshop/teams-context";
+import {
+  useChapterTeams,
+  usePowerTeams,
+} from "@/components/workshop/teams-context";
 
 const POLL_MS = 2000;
 
@@ -63,6 +66,22 @@ const STAGES: WorkshopState[] = [
   "slide2",
 ];
 
+/**
+ * The stages a chapter without power teams actually walks through.
+ *
+ * Round one exists to make members fill their OWN team's seats first. With
+ * no teams it has nothing to divide, so the night is one extended round --
+ * and round2 is the state that already means "every seat is open", which is
+ * exactly what that round is.
+ */
+const STAGES_WITHOUT_TEAMS: WorkshopState[] = [
+  "waiting",
+  "round2",
+  "ended",
+  "slide1",
+  "slide2",
+];
+
 export function AdminPanel({
   secret,
   initial,
@@ -74,6 +93,7 @@ export function AdminPanel({
   portalPassword,
 }: AdminPanelProps) {
   const teams = useChapterTeams();
+  const powerTeams = usePowerTeams();
   const { snapshot, secondsLeft } = useSnapshot(initial, POLL_MS);
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -137,7 +157,9 @@ export function AdminPanel({
 
   const next: { label: string; state: WorkshopState } | null =
     state === "waiting"
-      ? { label: "Start round 1", state: "round1" }
+      ? powerTeams
+        ? { label: "Start round 1", state: "round1" }
+        : { label: "Start the round", state: "round2" }
       : state === "break"
         ? { label: "Start round 2", state: "round2" }
         : state === "ended"
@@ -241,7 +263,7 @@ export function AdminPanel({
             here restarts its clock.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {STAGES.map((stage) => (
+            {(powerTeams ? STAGES : STAGES_WITHOUT_TEAMS).map((stage) => (
               <button
                 key={stage}
                 type="button"

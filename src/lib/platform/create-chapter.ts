@@ -45,6 +45,13 @@ export type NewChapter = {
   /** The twenty seat names, in team order. Falls back to the template. */
   seats?: Array<{ teamId: TeamId; seatIndex: number; name: string }>;
   members?: NewMember[];
+  /**
+   * Whether they run the workshop with power teams.
+   *
+   * A small chapter has none to divide, so round one has nothing to divide
+   * either: they run one extended round instead.
+   */
+  powerTeamsEnabled?: boolean;
   /** Typed in, since new chapters do not sync from BNI Connect. */
   tyfcbAmount?: string | null;
   /**
@@ -103,6 +110,7 @@ export async function createChapter(input: NewChapter): Promise<CreateResult> {
       meetingEnd: input.meetingEnd.trim(),
       websiteUrl: input.websiteUrl?.trim() || "",
       chapterLogoUrl: input.chapterLogoUrl ?? null,
+      powerTeamsEnabled: input.powerTeamsEnabled ?? true,
       tyfcbAmount: input.tyfcbAmount ?? null,
       visitorRate: input.visitorRate ?? null,
       conversionRate: input.conversionRate ?? null,

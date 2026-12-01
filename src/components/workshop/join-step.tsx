@@ -3,7 +3,13 @@
 import { motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { TEAMS } from "@/lib/workshop/config";
-import { getTeam, type TeamId, type TeamSlot } from "@/lib/workshop/config";
+import {
+  NO_TEAM,
+  getTeam,
+  type TeamId,
+  type TeamSlot,
+} from "@/lib/workshop/config";
+import { usePowerTeams } from "@/components/workshop/teams-context";
 import { normaliseText } from "@/lib/workshop/normalise";
 import type { RosterMember } from "@/lib/workshop/roster";
 
@@ -36,6 +42,7 @@ export function JoinStep({
   const [guestName, setGuestName] = useState("");
   const [guestCompany, setGuestCompany] = useState("");
   const [guestTeam, setGuestTeam] = useState<TeamId | null>(null);
+  const powerTeams = usePowerTeams();
 
   const matches = useMemo(() => {
     const q = normaliseText(query);
@@ -55,8 +62,9 @@ export function JoinStep({
       <div>
         <h2 className="text-xl font-bold text-foreground">Visiting today?</h2>
         <p className="mt-1 text-sm text-muted">
-          Add yourself and join a power team — you can list contacts just like the
-          members.
+          {powerTeams
+            ? "Add yourself and join a power team — you can list contacts just like the members."
+            : "Add yourself — you can list contacts just like the members."}
         </p>
 
         <div className="mt-4 space-y-3">
@@ -86,6 +94,10 @@ export function JoinStep({
           </label>
         </div>
 
+        {/* Nothing to pick when the chapter runs no teams: a visitor adds
+            their name and gets on with it. */}
+        {powerTeams ? (
+        <>
         <p className="mt-5 text-[13px] font-bold text-foreground">Pick a power team</p>
         <div className="mt-2 space-y-2">
           {TEAMS.map((t) => (
@@ -104,6 +116,8 @@ export function JoinStep({
             </button>
           ))}
         </div>
+        </>
+        ) : null}
 
         {error ? (
           <p className="mt-3 rounded-xl bg-[#FDECEE] px-4 py-3 text-sm font-semibold text-[#A51A26]">
@@ -113,8 +127,14 @@ export function JoinStep({
 
         <button
           type="button"
-          disabled={pending || !ready || !guestTeam}
-          onClick={() => guestTeam && onJoinAsGuest(guestName, guestCompany, guestTeam)}
+          disabled={pending || !ready || (powerTeams && !guestTeam)}
+          onClick={() =>
+            onJoinAsGuest(
+              guestName,
+              guestCompany,
+              powerTeams ? guestTeam! : NO_TEAM,
+            )
+          }
           className="mt-5 w-full rounded-2xl bg-bni py-4 text-lg font-bold text-white disabled:opacity-50"
         >
           {pending ? "Joining…" : "Join the workshop"}
@@ -134,7 +154,9 @@ export function JoinStep({
     <div>
       <h2 className="text-xl font-bold text-foreground">Who are you?</h2>
       <p className="mt-1 text-sm text-muted">
-        Find your name so we know you&rsquo;re here and which power team you&rsquo;re on.
+        {powerTeams
+          ? "Find your name so we know you're here and which power team you're on."
+          : "Find your name so we know you're here."}
       </p>
 
       <label className="mt-4 block">

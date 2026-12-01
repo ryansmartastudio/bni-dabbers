@@ -176,6 +176,16 @@ export const chapterSettings = pgTable("chapter_settings", {
    * back to the shipped defaults, because a made-up zero would make the
    * projection say the chapter is worth nothing.
    */
+  /**
+   * Whether this chapter runs the workshop with power teams.
+   *
+   * Off means one extended round instead of two: a chapter of ten has no
+   * teams to divide, so round one -- which exists to make members fill their
+   * OWN team's seats first -- has nothing to divide. The seats stay grouped
+   * under the four headings either way; it is only people who stop
+   * belonging to one.
+   */
+  powerTeamsEnabled: boolean("power_teams_enabled").default(true).notNull(),
   visitorRate: numeric("visitor_rate"),
   conversionRate: numeric("conversion_rate"),
   referralsGivenPerMember: numeric("referrals_given_per_member"),

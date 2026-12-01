@@ -24,7 +24,10 @@ import {
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { RosterMember } from "@/lib/workshop/roster";
 import type { ParsedContact } from "@/lib/workshop/vcard";
-import { useChapterTeams } from "@/components/workshop/teams-context";
+import {
+  useChapterTeams,
+  usePowerTeams,
+} from "@/components/workshop/teams-context";
 
 const POLL_MS = 2500;
 
@@ -196,15 +199,28 @@ export function MemberApp({
     }
   }
 
-  const statusLabel = {
-    waiting: "Waiting to start",
-    round1: "Round 1 · your team only",
-    break: "Round 1 finished",
-    round2: "Round 2 · any seat",
-    ended: "All done",
-    slide1: "All done",
-    slide2: "All done",
-  }[snapshot.state];
+  const powerTeams = usePowerTeams();
+  const statusLabel = (
+    powerTeams
+      ? {
+          waiting: "Waiting to start",
+          round1: "Round 1 · your team only",
+          break: "Round 1 finished",
+          round2: "Round 2 · any seat",
+          ended: "All done",
+          slide1: "All done",
+          slide2: "All done",
+        }
+      : {
+          waiting: "Waiting to start",
+          round1: "Any seat",
+          break: "Any seat",
+          round2: "Any seat",
+          ended: "All done",
+          slide1: "All done",
+          slide2: "All done",
+        }
+  )[snapshot.state];
 
   return (
     <div className="min-h-dvh bg-surface pb-24">
@@ -433,23 +449,32 @@ function TeamChip({
   onPickTeam: (team: TeamId) => void;
 }) {
   const pickableTeams = useChapterTeams();
+  const powerTeams = usePowerTeams();
   const t = identity ? getTeam(identity.team) : null;
-  if (!identity || !t) return null;
+  // Without teams there is no chip to show -- but there is still a name,
+  // and still the need to say "that is not me". Returning null here would
+  // have taken the only way out with it.
+  if (!identity) return null;
+  if (powerTeams && !t) return null;
 
   return (
     <div className="rounded-xl bg-surface-muted px-4 py-2.5 text-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="min-w-0">
           <span className="block truncate font-bold text-foreground">{identity.name}</span>
-          <span className="flex items-center gap-1.5 text-xs text-muted">
-            <span className="h-2 w-2 rounded-full" style={{ background: t.accent }} />
-            {t.name}
-          </span>
+          {t ? (
+            <span className="flex items-center gap-1.5 text-xs text-muted">
+              <span className="h-2 w-2 rounded-full" style={{ background: t.accent }} />
+              {t.name}
+            </span>
+          ) : null}
         </span>
         <span className="flex shrink-0 gap-3">
-          <button type="button" onClick={onMove} className="text-xs text-muted underline">
-            {moving ? "Cancel" : "Move team"}
-          </button>
+          {powerTeams ? (
+            <button type="button" onClick={onMove} className="text-xs text-muted underline">
+              {moving ? "Cancel" : "Move team"}
+            </button>
+          ) : null}
           <button type="button" onClick={onNotYou} className="text-xs text-muted underline">
             Not you?
           </button>

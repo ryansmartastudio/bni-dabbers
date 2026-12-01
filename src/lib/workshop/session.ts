@@ -9,9 +9,11 @@ import {
 import {
   DEFAULT_CONSTANTS,
   ROUND_DURATIONS,
+  SINGLE_ROUND_SECONDS,
   type WorkshopConstants,
 } from "@/lib/workshop/config";
 import { chapterRates } from "@/lib/crm/projections";
+import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
 import { getChapterSettingsFor } from "@/lib/settings";
 
 export type WorkshopState =
@@ -75,11 +77,19 @@ export async function getLiveSession(
   const existing = await newestLiveSession(chapterId);
   if (existing) return existing;
 
+  const powerTeams = await chapterUsesPowerTeams(chapterId);
+
   try {
     await db.insert(workshopSessions).values({
       chapterId,
       round1Seconds: ROUND_DURATIONS.round1,
-      round2Seconds: ROUND_DURATIONS.round2,
+      // A chapter without power teams runs one extended round instead of
+      // two. round2 is already the state that means "every seat is open",
+      // which is exactly what that round is, so it is the one that gets the
+      // time -- six minutes, the same total the two rounds add up to.
+      round2Seconds: powerTeams
+        ? ROUND_DURATIONS.round2
+        : SINGLE_ROUND_SECONDS,
       // Seeded from the chapter's own PALMS figures. Without this a new
       // chapter's first workshop would close by arguing from the shipped
       // defaults, which describe one particular chapter's returns.
