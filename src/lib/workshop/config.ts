@@ -191,3 +191,55 @@ export function seatLabel(teamId: string, seatIndex: number): string | null {
   if (seatIndex === OTHER_SEAT) return "Other";
   return team.seats[seatIndex] ?? null;
 }
+
+/**
+ * Where a session is, and the order it walks through.
+ *
+ * The type lives here, next to the sequences, rather than in session.ts --
+ * the two belong together, and config.ts is what everything else already
+ * imports.
+ */
+export type WorkshopState =
+  | "waiting"
+  | "round1"
+  | "break"
+  | "round2"
+  | "ended"
+  | "slide1"
+  | "slide2";
+
+/**
+ * The order a night walks through, forwards.
+ *
+ * Here rather than in a component because there were TWO copies: the admin
+ * panel's, which knew that a chapter with no power teams skips round one,
+ * and the board's arrow-key sequence, which did not. So the buttons did the
+ * right thing and the projector did not -- and the projector is what the
+ * room watches. A chapter with ten members and no teams ran two rounds in a
+ * rehearsal because the arrow key is how you actually drive the night.
+ *
+ * Round 2 is the state that means "every seat is open", which is exactly
+ * what the single extended round is, so a chapter without teams starts
+ * there and never enters round 1 or the break between them.
+ */
+export const FULL_STAGES: readonly WorkshopState[] = [
+  "waiting",
+  "round1",
+  "break",
+  "round2",
+  "ended",
+  "slide1",
+  "slide2",
+];
+
+export const STAGES_WITHOUT_TEAMS: readonly WorkshopState[] = [
+  "waiting",
+  "round2",
+  "ended",
+  "slide1",
+  "slide2",
+];
+
+export function stagesFor(powerTeams: boolean): readonly WorkshopState[] {
+  return powerTeams ? FULL_STAGES : STAGES_WITHOUT_TEAMS;
+}

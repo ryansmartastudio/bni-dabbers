@@ -319,10 +319,11 @@ export type BoardSnapshot = {
   seats: Record<TeamId, number[]>;
   /** Uncapped counts, so the admin and export can see the real numbers. */
   seatsRaw: Record<TeamId, number[]>;
+  byMember: Array<{ name: string; contacts: number; points: number }>;
   recent: Array<{
     id: string;
     category: string;
-    byTeam: TeamId;
+    byTeam: TeamId | null;
     seatTeam: TeamId;
     seatIndex: number;
     points: number;
@@ -362,18 +363,42 @@ export async function getBoardSnapshot(
     }
   }
 
+  // Per member, for a chapter with no teams to compete between. Grouped on
+  // the name the room signed in with, which is the only name the board has.
+  const tally = new Map<string, { contacts: number; points: number }>();
+  for (const row of rows) {
+    const name = row.submitterName?.trim();
+    if (!name) continue;
+    const current = tally.get(name) ?? { contacts: 0, points: 0 };
+    tally.set(name, {
+      contacts: current.contacts + 1,
+      points: current.points + row.points,
+    });
+  }
+  const byMember = [...tally.entries()]
+    .map(([name, totals]) => ({ name, ...totals }))
+    .sort(
+      (a, b) =>
+        b.points - a.points ||
+        b.contacts - a.contacts ||
+        a.name.localeCompare(b.name, "en-GB"),
+    );
+
   const recent = rows
     .slice(-7)
     .reverse()
-    .filter((row) => isTeamId(row.submitterTeam))
+    // The team is nullable now rather than a filter. It used to drop any row
+    // whose submitter had no power team -- which is EVERY row in a chapter
+    // that runs without them, so their "just added" ticker was permanently
+    // empty while the room was filling it.
     .map((row) => ({
       id: row.id,
       category: row.category,
-      byTeam: row.submitterTeam as TeamId,
+      byTeam: isTeamId(row.submitterTeam) ? (row.submitterTeam as TeamId) : null,
       seatTeam: row.seatTeam as TeamId,
       seatIndex: row.seatIndex,
       points: row.points,
     }));
 
-  return { totalContacts: rows.length, points, seats, seatsRaw, recent };
+  return { totalContacts: rows.length, points, seats, seatsRaw, byMember, recent };
 }

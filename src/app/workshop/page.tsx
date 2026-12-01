@@ -32,6 +32,7 @@ export default async function WorkshopMemberPage() {
     round2Seconds: session.round2Seconds,
     totalContacts: null,
     points: board.points,
+    byMember: board.byMember,
     seats: board.seats,
     recent: [],
     participants: [],

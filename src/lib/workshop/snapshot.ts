@@ -22,10 +22,19 @@ export type WorkshopSnapshot = {
   totalContacts: number | null;
   points: Record<TeamId, number>;
   seats: Record<TeamId, number[]>;
+  /**
+   * Who has added what, best first.
+   *
+   * Per MEMBER rather than per team, for a chapter that has no teams to
+   * compete between but still wants a competition. Carries no contact
+   * names -- only the member's own, which is already on the board in the
+   * lobby -- so it stays safe to project.
+   */
+  byMember: Array<{ name: string; contacts: number; points: number }>;
   recent: Array<{
     id: string;
     category: string;
-    byTeam: TeamId;
+    byTeam: TeamId | null;
     seatTeam: TeamId;
     seatIndex: number;
     points: number;

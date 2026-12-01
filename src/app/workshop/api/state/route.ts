@@ -43,6 +43,7 @@ export async function GET() {
     // The chapter total is the reveal at the end; never leak it mid-round.
     totalContacts: revealed ? board.totalContacts : null,
     points: board.points,
+    byMember: board.byMember,
     seats: board.seats,
     recent: board.recent,
     participants,

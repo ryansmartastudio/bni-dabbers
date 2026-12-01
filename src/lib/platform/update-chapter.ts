@@ -36,6 +36,8 @@ export type ChapterEdits = {
   websiteUrl: string;
   chapterLogoUrl: string | null;
   powerTeamsEnabled: boolean;
+  seatCategoriesEnabled: boolean;
+  leaderboardEnabled: boolean;
   tyfcbAmount: string | null;
   visitorRate: string | null;
   conversionRate: string | null;
@@ -83,6 +85,8 @@ export async function updateChapter(
     websiteUrl: edits.websiteUrl.trim(),
     chapterLogoUrl: edits.chapterLogoUrl,
     powerTeamsEnabled: edits.powerTeamsEnabled,
+    seatCategoriesEnabled: edits.seatCategoriesEnabled,
+    leaderboardEnabled: edits.leaderboardEnabled,
     tyfcbAmount: edits.tyfcbAmount,
     visitorRate: edits.visitorRate,
     conversionRate: edits.conversionRate,

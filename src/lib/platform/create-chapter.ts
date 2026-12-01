@@ -53,6 +53,10 @@ export type NewChapter = {
    * either: they run one extended round instead.
    */
   powerTeamsEnabled?: boolean;
+  /** Open seats grouped under the four headings, or one flat list. */
+  seatCategoriesEnabled?: boolean;
+  /** Whether the night is scored and the board shows who is ahead. */
+  leaderboardEnabled?: boolean;
   /** Typed in, since new chapters do not sync from BNI Connect. */
   tyfcbAmount?: string | null;
   /**
@@ -120,6 +124,8 @@ export async function createChapter(input: NewChapter): Promise<CreateResult> {
       websiteUrl: input.websiteUrl?.trim() || "",
       chapterLogoUrl: input.chapterLogoUrl ?? null,
       powerTeamsEnabled: input.powerTeamsEnabled ?? true,
+      seatCategoriesEnabled: input.seatCategoriesEnabled ?? true,
+      leaderboardEnabled: input.leaderboardEnabled ?? true,
       tyfcbAmount: input.tyfcbAmount ?? null,
       visitorRate: input.visitorRate ?? null,
       conversionRate: input.conversionRate ?? null,

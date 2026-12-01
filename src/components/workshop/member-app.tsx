@@ -25,10 +25,12 @@ import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { RosterMember } from "@/lib/workshop/roster";
 import type { ParsedContact } from "@/lib/workshop/vcard";
 import {
+  useChapterName,
   useChapterTeams,
+  useLeaderboard,
   usePowerTeams,
+  useSeatCategories,
 } from "@/components/workshop/teams-context";
-import { useChapterName } from "@/components/workshop/teams-context";
 
 const POLL_MS = 2500;
 
@@ -201,6 +203,7 @@ export function MemberApp({
   }
 
   const powerTeams = usePowerTeams();
+  const leaderboard = useLeaderboard();
   const chapterName = useChapterName();
   const allTeams = useChapterTeams();
   const seatCount = allTeams.reduce((n, team) => n + team.seats.length, 0);
@@ -277,7 +280,7 @@ export function MemberApp({
               />
               <HoldingScreen
                 state={snapshot.state}
-                powerTeams={powerTeams}
+                powerTeams={powerTeams && leaderboard}
                 seatCount={seatCount}
                 points={isTeamId(myTeam) ? (snapshot.points[myTeam] ?? 0) : 0}
                 round1Seconds={
@@ -564,8 +567,9 @@ function HoldingScreen({
       <p className="text-6xl font-extrabold text-bni">{display}</p>
       <h2 className="mt-4 text-xl font-bold text-foreground">{copy[0]}</h2>
       <p className="mx-auto mt-2 max-w-xs text-sm text-muted">{copy[1]}</p>
-      {/* Team points mean nothing to a chapter that has no teams, and a
-          member of one would be told their team has zero. */}
+      {/* Team points mean nothing to a chapter that has no teams, nor to one
+          that has switched scoring off -- and a member of either would be
+          told their team has zero. */}
       {powerTeams ? (
         <p className="mt-6 text-sm text-muted">
           Your team has <strong className="text-foreground">{points}</strong>{" "}
@@ -592,6 +596,7 @@ function SeatList({
   onPick: (pick: Chosen) => void;
 }) {
   const chapterTeams = useChapterTeams();
+  const seatCategories = useSeatCategories();
   // Somebody with no power team has no "own team" to be restricted to, so
   // every seat is theirs to fill -- which is the whole shape of the night
   // for a chapter that does not run teams.
@@ -599,6 +604,75 @@ function SeatList({
     allTeams || !isTeamId(myTeam)
       ? chapterTeams
       : chapterTeams.filter((t) => t.id === myTeam);
+
+  // One flat list when the chapter does not group its seats. The headings
+  // and the per-team "Other" button both go: four headings over two seats
+  // each is an organising principle getting in the way of a list, and four
+  // ways to say "someone else" is three too many.
+  if (!seatCategories) {
+    const rows = teams.flatMap((t) =>
+      t.seats.map((seat, index) => ({ team: t.id, index, seat })),
+    );
+    return (
+      <div className="mt-4 space-y-2">
+        {rows.map((row) => {
+          const count = snapshot.seats[row.team]?.[row.index] ?? 0;
+          const full = count >= NAMES_PER_SEAT;
+          const key = `${row.team}:${row.index}`;
+          return (
+            <motion.button
+              key={key}
+              type="button"
+              onClick={() => onPick({ team: row.team, index: row.index })}
+              whileTap={reduced ? undefined : { scale: 0.98 }}
+              animate={
+                justFilled === key && !reduced
+                  ? { scale: [1, 1.03, 1], transition: { duration: 0.45 } }
+                  : {}
+              }
+              className={`flex min-h-[3rem] w-full items-center justify-between gap-3 rounded-xl border-2 bg-white px-4 py-3 text-left ${
+                justFilled === key ? "border-bni bg-[#FDF1F2]" : "border-border"
+              }`}
+            >
+              <span className="text-[15px] font-medium text-foreground">
+                {row.seat}
+              </span>
+              {full ? (
+                <span className="shrink-0 rounded-full bg-bni px-2.5 py-1 text-[11px] font-extrabold text-white">
+                  3× POINTS
+                </span>
+              ) : (
+                <Pips count={count} reduced={reduced} />
+              )}
+            </motion.button>
+          );
+        })}
+        {/* One "someone else", carried on the first team. Which team it
+            carries is cosmetic: the pipeline map files a contact from the
+            category the member types, not from this. */}
+        <button
+          type="button"
+          onClick={() =>
+            onPick({ team: teams[0]!.id, index: OTHER_SEAT })
+          }
+          className="flex min-h-[3rem] w-full items-center justify-between gap-3 rounded-xl border-2 border-dashed border-border bg-white px-4 py-3 text-left"
+        >
+          <span>
+            <span className="text-[15px] font-medium text-foreground">
+              Someone else
+            </span>
+            <span className="block text-xs text-muted">
+              Someone useful outside these seats. You&rsquo;ll add their
+              category.
+            </span>
+          </span>
+          <span className="shrink-0 text-[11px] font-bold text-ink-muted">
+            1 PT
+          </span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-4 space-y-5">

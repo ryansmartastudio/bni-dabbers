@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { crmHostAction } from "../src/lib/crm-host";
 import { toPlatformPath } from "../src/lib/chapter-host";
 import { decideChapter } from "../src/lib/member-access";
+import { stagesFor } from "../src/lib/workshop/config";
 import { isWorkshopPath, toWorkshopPath } from "../src/lib/workshop";
 
 let pass = 0, fail = 0;
@@ -258,6 +259,51 @@ function main() {
       memberActive: false,
       isPlatformAdmin: true,
     }).kind === "no-member");
+
+  // ---- The stages a night walks through -----------------------------------
+  // A chapter with no power teams ran TWO rounds in a rehearsal. Its buttons
+  // were right: the admin panel knew to skip round one. The board's arrow
+  // keys were a second copy of the same list that did not -- and the arrow
+  // key is how the night is actually driven, because nobody stands at the
+  // projector tapping a panel on their phone. One list now, in config, so
+  // the two cannot disagree again.
+  console.log("\nThe stages a night walks through");
+  const withTeams = stagesFor(true);
+  const without = stagesFor(false);
+
+  check("with power teams, two rounds and a break",
+    withTeams.includes("round1") && withTeams.includes("break"),
+    withTeams.join(" "));
+  check("without, no round 1", !without.includes("round1"), without.join(" "));
+  check("and no break between rounds", !without.includes("break"),
+    without.join(" "));
+  check("but still the open round, which IS the single extended one",
+    without.includes("round2"));
+  check("both end on the closing slides",
+    withTeams[withTeams.length - 1] === "slide2" &&
+      without[without.length - 1] === "slide2");
+  check("both start waiting", withTeams[0] === "waiting" && without[0] === "waiting");
+  // Walking forward from waiting is what the arrow key does.
+  check("one press from waiting opens the round, not round 1",
+    without[without.indexOf("waiting") + 1] === "round2",
+    String(without[without.indexOf("waiting") + 1]));
+  check("with teams, one press starts round 1",
+    withTeams[withTeams.indexOf("waiting") + 1] === "round1");
+
+  // The real bug was two copies of this list. Nothing stops a third being
+  // written, but a test that reads the components catches it.
+  const boardSource = readFileSync("src/components/workshop/board.tsx", "utf8");
+  const panelSource = readFileSync(
+    "src/components/workshop/admin-panel.tsx",
+    "utf8",
+  );
+  const writesItsOwn = (text: string) =>
+    /\[\s*"waiting",\s*"round1",/.test(text);
+  check("the board does not keep its own copy of the sequence",
+    !writesItsOwn(boardSource));
+  check("nor does the admin panel", !writesItsOwn(panelSource));
+  check("and both ask config for it",
+    boardSource.includes("stagesFor(") && panelSource.includes("stagesFor("));
 
   // ---- Hooks only run on the client -------------------------------------
   // A fourth bug of its own shape. Two presentational components were given

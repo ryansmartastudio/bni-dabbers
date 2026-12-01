@@ -186,6 +186,29 @@ export const chapterSettings = pgTable("chapter_settings", {
    * belonging to one.
    */
   powerTeamsEnabled: boolean("power_teams_enabled").default(true).notNull(),
+  /**
+   * Whether the open seats are split under the four team headings.
+   *
+   * Off means one flat list. A small chapter does not think in those four
+   * groups -- it has a list of seats it wants filled -- and four headings
+   * over two seats each is an organising principle getting in the way of a
+   * list. The seats keep their team on the row either way, so the CRM map
+   * and the export are unchanged; only the board and the phone stop
+   * grouping.
+   */
+  seatCategoriesEnabled: boolean("seat_categories_enabled")
+    .default(true)
+    .notNull(),
+  /**
+   * Whether the night is scored at all -- who added the most, and their
+   * points.
+   *
+   * Its own column rather than riding on power teams, which conflated two
+   * questions. A chapter with no teams still wants a scoreboard; it wants
+   * one per MEMBER, because there are ten people in the room and they all
+   * know each other.
+   */
+  leaderboardEnabled: boolean("leaderboard_enabled").default(true).notNull(),
   visitorRate: numeric("visitor_rate"),
   conversionRate: numeric("conversion_rate"),
   referralsGivenPerMember: numeric("referrals_given_per_member"),

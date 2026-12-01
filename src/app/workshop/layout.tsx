@@ -3,7 +3,7 @@ import { ChapterTeamsProvider } from "@/components/workshop/teams-context";
 import { WorkshopFooter } from "@/components/workshop/workshop-footer";
 import { getRequestChapterId } from "@/lib/chapter-request";
 import { getChapterBranding } from "@/lib/settings";
-import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
+import { getBoardOptions } from "@/lib/workshop/board-options";
 import { getChapterTeams } from "@/lib/workshop/seats";
 
 /**
@@ -49,9 +49,9 @@ export default async function WorkshopLayout({
   // Fetched once for the whole night rather than per component. Seats do not
   // change mid-session, and every screen below needs them.
   const chapterId = await getRequestChapterId();
-  const [teams, powerTeams, branding] = await Promise.all([
+  const [teams, options, branding] = await Promise.all([
     getChapterTeams(chapterId),
-    chapterUsesPowerTeams(chapterId),
+    getBoardOptions(chapterId),
     getChapterBranding(chapterId),
   ]);
 
@@ -59,7 +59,9 @@ export default async function WorkshopLayout({
     <div id="workshop-root" className="relative flex min-h-dvh flex-col bg-surface">
       <ChapterTeamsProvider
         teams={teams}
-        powerTeams={powerTeams}
+        powerTeams={options.powerTeams}
+        seatCategories={options.seatCategories}
+        leaderboard={options.leaderboard}
         chapterName={branding.chapterName}
       >
         <div className="flex-1">{children}</div>

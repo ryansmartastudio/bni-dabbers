@@ -36,6 +36,7 @@ import { isValidAdminSecretFor } from "../src/lib/workshop/admin";
 import { getChapterTeams } from "../src/lib/workshop/seats";
 import { getChapterSettingsFor } from "../src/lib/settings";
 import { chapterUsesPowerTeams } from "../src/lib/workshop/power-teams";
+import { getBoardOptions } from "../src/lib/workshop/board-options";
 import {
   rotateWorkshopSecret,
   setChapterActive,
@@ -358,6 +359,8 @@ async function main() {
       websiteUrl: "",
       chapterLogoUrl: null,
       powerTeamsEnabled: false,
+      seatCategoriesEnabled: false,
+      leaderboardEnabled: false,
       tyfcbAmount: "999",
       visitorRate: "0.9",
       conversionRate: null,
@@ -391,6 +394,55 @@ async function main() {
     const renamed = (await listChapters()).find((row) => row.slug === slug);
     check("the chapter list shows the new name",
       renamed?.name === "Renamed Chapter", String(renamed?.name));
+
+    console.log("\nThe three decisions about how a night reads");
+    // They used to be one. "No power teams" was taken to mean no grouping
+    // AND no scoreboard, so a ten-member chapter that wanted a flat list of
+    // seats could not also have a competition -- and it wanted one, per
+    // member rather than per team.
+    const nightOptions = await getBoardOptions(created.chapterId);
+    check("they are read together, in one go",
+      typeof nightOptions.powerTeams === "boolean" &&
+        typeof nightOptions.seatCategories === "boolean" &&
+        typeof nightOptions.leaderboard === "boolean");
+    check("and the edit above switched all three off",
+      !nightOptions.powerTeams &&
+        !nightOptions.seatCategories &&
+        !nightOptions.leaderboard,
+      JSON.stringify(nightOptions));
+
+    // The combination that caused this: no teams, flat seats, but SCORED.
+    const scoredFlat = await updateChapter(created.chapterId, {
+      name: "Renamed Chapter",
+      venueName: "A Different Hall",
+      venueAddress: "Elsewhere",
+      meetingDay: "Friday",
+      meetingStart: "07:15",
+      meetingEnd: "08:45",
+      websiteUrl: "",
+      chapterLogoUrl: null,
+      powerTeamsEnabled: false,
+      seatCategoriesEnabled: false,
+      leaderboardEnabled: true,
+      tyfcbAmount: "999",
+      visitorRate: "0.25",
+      conversionRate: null,
+      referralsGivenPerMember: null,
+      referralsReceivedPerMember: null,
+      seats: [{ teamId: "pt", seatIndex: 0, name: "Thatcher" }],
+    });
+    check("a chapter can be unteamed, ungrouped AND scored", scoredFlat.ok,
+      scoredFlat.ok ? "" : scoredFlat.error);
+    const mixed = await getBoardOptions(created.chapterId);
+    check("no power teams", !mixed.powerTeams);
+    check("no grouping", !mixed.seatCategories);
+    check("but still a competition", mixed.leaderboard);
+
+    // A chapter whose settings cannot be read keeps how it already runs.
+    const unknown = await getBoardOptions("00000000-0000-0000-0000-000000000000");
+    check("an unreadable chapter falls back to how everybody already runs",
+      unknown.powerTeams && unknown.seatCategories && unknown.leaderboard,
+      JSON.stringify(unknown));
 
     console.log("\nEditing the roster after the fact");
     // The roster could only be set at creation, so a typo in an email was

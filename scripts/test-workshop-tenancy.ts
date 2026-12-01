@@ -50,6 +50,7 @@ import { getWorkshopRoster } from "../src/lib/workshop/roster";
 import {
   DEFAULT_CONSTANTS,
   MAX_SEATS_PER_TEAM,
+  NO_TEAM,
   TEAMS,
   teamTargetFor,
 } from "../src/lib/workshop/config";
@@ -194,20 +195,62 @@ async function main() {
       points: 1,
     });
 
+    console.log("\nWho added the most, when there are no teams to rank");
+    // The board's ticker and its scoreboard both read the submitter's TEAM,
+    // and a chapter without power teams records "none" for every row -- so
+    // the "just added" strip stayed empty all night while the room filled
+    // it, and there was nothing to compete on at all.
+    // A row submitted by somebody with NO power team, which is every row in
+    // a chapter that runs without them.
+    await db.insert(workshopContacts).values({
+      sessionId: liveAlpha.id,
+      contactName: "Unteamed Visitor",
+      nameKey: "unteamed visitor",
+      company: "Unteamed Co",
+      companyKey: "unteamed co",
+      category: "Plumber",
+      seatTeam: "pt",
+      round: 2,
+      seatIndex: 1,
+      submitterName: "alpha Tester",
+      submitterTeam: NO_TEAM,
+      points: 1,
+    });
+
+    const board = await getBoardSnapshot(liveAlpha.id, await getChapterTeams(alpha));
+    check("a contact from somebody with no power team reaches the ticker",
+      board.recent.some((row) => row.byTeam === null),
+      JSON.stringify(board.recent.map((r) => r.byTeam)));
+    check("and it used to be dropped entirely",
+      board.recent.length === 2, String(board.recent.length));
+    check("the member is on the standings",
+      board.byMember.length === 1 &&
+        board.byMember[0]?.name === "alpha Tester",
+      JSON.stringify(board.byMember));
+    check("with both of their names counted",
+      board.byMember[0]?.contacts === 2 && board.byMember[0]?.points === 2,
+      JSON.stringify(board.byMember[0]));
+
     console.log("\nSending a night's contacts to the CRM");
     // Nothing in any interface called the promote action, so this had only
     // ever been done by running a script against the database by hand -- and
     // that script read the deployment's default chapter, so it could not
     // have done it for anybody but the first one.
     const sent = await promoteWorkshopSession(alpha, liveAlpha.id);
-    check("the contact lands in the pipeline", sent.added === 1,
-      JSON.stringify(sent));
+    // Both of this session's contacts, counted rather than hardcoded so the
+    // section above is free to add another.
+    const [{ n: nightCount } = { n: 0 }] = (await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(workshopContacts)
+      .where(eq(workshopContacts.sessionId, liveAlpha.id))) as { n: number }[];
+    check("every contact lands in the pipeline", sent.added === nightCount,
+      `${JSON.stringify(sent)} vs ${nightCount}`);
 
     const inAlpha = await db
       .select({ n: sql<number>`count(*)::int` })
       .from(crmVisitors)
       .where(eq(crmVisitors.chapterId, alpha));
-    check("in that chapter's pipeline", (inAlpha[0]?.n ?? 0) === 1,
+    check("in that chapter's pipeline", (inAlpha[0]?.n ?? 0) === nightCount,
       String(inAlpha[0]?.n));
 
     const inBravo = await db
@@ -226,7 +269,7 @@ async function main() {
       .select({ n: sql<number>`count(*)::int` })
       .from(crmVisitors)
       .where(eq(crmVisitors.chapterId, alpha));
-    check("so the pipeline does not double", (stillOne[0]?.n ?? 0) === 1,
+    check("so the pipeline does not double", (stillOne[0]?.n ?? 0) === nightCount,
       String(stillOne[0]?.n));
 
     // The secret is one chapter's, and so is the session it can reach.

@@ -31,6 +31,25 @@ const ChapterTeamsContext = createContext<Team[]>(TEAMS);
 const PowerTeamsContext = createContext<boolean>(true);
 
 /**
+ * Whether the open seats are grouped under the four team headings.
+ *
+ * Separate from whether the chapter HAS power teams, because they are
+ * separate questions and collapsing them meant a chapter could not have one
+ * without the other. Defaults to grouped -- how every chapter has run.
+ */
+const SeatCategoriesContext = createContext<boolean>(true);
+
+/**
+ * Whether the night is scored at all.
+ *
+ * This used to ride on power teams too: a chapter with no teams was assumed
+ * to want no scoreboard. It does want one -- per member rather than per
+ * team, because there are ten people in the room and they all know each
+ * other.
+ */
+const LeaderboardContext = createContext<boolean>(true);
+
+/**
  * The chapter's own name, for everything the room reads.
  *
  * Every screen on the night said "BNI Dabbers" in plain text. Harmless while
@@ -42,23 +61,41 @@ const ChapterNameContext = createContext<string>("");
 export function ChapterTeamsProvider({
   teams,
   powerTeams = true,
+  seatCategories = true,
+  leaderboard = true,
   chapterName = "",
   children,
 }: {
   teams: Team[];
   powerTeams?: boolean;
+  seatCategories?: boolean;
+  leaderboard?: boolean;
   chapterName?: string;
   children: React.ReactNode;
 }) {
   return (
     <ChapterTeamsContext.Provider value={teams}>
       <PowerTeamsContext.Provider value={powerTeams}>
-        <ChapterNameContext.Provider value={chapterName}>
-          {children}
-        </ChapterNameContext.Provider>
+        <SeatCategoriesContext.Provider value={seatCategories}>
+          <LeaderboardContext.Provider value={leaderboard}>
+            <ChapterNameContext.Provider value={chapterName}>
+              {children}
+            </ChapterNameContext.Provider>
+          </LeaderboardContext.Provider>
+        </SeatCategoriesContext.Provider>
       </PowerTeamsContext.Provider>
     </ChapterTeamsContext.Provider>
   );
+}
+
+/** Are the open seats grouped by power team, or shown as one list? */
+export function useSeatCategories(): boolean {
+  return useContext(SeatCategoriesContext);
+}
+
+/** Is the night scored? */
+export function useLeaderboard(): boolean {
+  return useContext(LeaderboardContext);
 }
 
 /** The chapter's name, or "" if it could not be read. Never another one's. */

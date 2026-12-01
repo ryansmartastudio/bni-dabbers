@@ -16,7 +16,7 @@ import {
 } from "@/actions/workshop-admin";
 import { AdminTabs } from "@/components/workshop/admin-tabs";
 import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
-import { type WorkshopConstants } from "@/lib/workshop/config";
+import { stagesFor, type WorkshopConstants } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
 import {
@@ -51,39 +51,17 @@ const STATE_LABEL: Record<WorkshopState, string> = {
 };
 
 /**
- * Every stage, in the order the session walks through them.
+ * The stage list lives in config.ts, shared with the board's arrow keys.
+ *
+ * It used to be written out here AND there, and only this copy knew that a
+ * chapter without power teams skips round one -- so the buttons were right
+ * and the projector was not.
  *
  * The big button only ever moves forward, which is right on the day but
  * leaves a rehearsal stranded: walk to the last slide and there is no way
  * back to round 2, so the phones show no way to add a contact and it reads
- * as the feature having vanished.
+ * as the feature having vanished. That is what the stage list below is for.
  */
-const STAGES: WorkshopState[] = [
-  "waiting",
-  "round1",
-  "break",
-  "round2",
-  "ended",
-  "slide1",
-  "slide2",
-];
-
-/**
- * The stages a chapter without power teams actually walks through.
- *
- * Round one exists to make members fill their OWN team's seats first. With
- * no teams it has nothing to divide, so the night is one extended round --
- * and round2 is the state that already means "every seat is open", which is
- * exactly what that round is.
- */
-const STAGES_WITHOUT_TEAMS: WorkshopState[] = [
-  "waiting",
-  "round2",
-  "ended",
-  "slide1",
-  "slide2",
-];
-
 export function AdminPanel({
   secret,
   initial,
@@ -273,7 +251,7 @@ export function AdminPanel({
             here restarts its clock.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {(powerTeams ? STAGES : STAGES_WITHOUT_TEAMS).map((stage) => (
+            {stagesFor(powerTeams).map((stage) => (
               <button
                 key={stage}
                 type="button"

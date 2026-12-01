@@ -38,6 +38,8 @@ export type ChapterForEdit = {
     websiteUrl: string;
     chapterLogoUrl: string | null;
     powerTeamsEnabled: boolean;
+    seatCategoriesEnabled: boolean;
+    leaderboardEnabled: boolean;
     tyfcbAmount: string | null;
     visitorRate: string | null;
     conversionRate: string | null;
@@ -76,6 +78,12 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
     referralsReceivedPerMember: chapter.settings.referralsReceivedPerMember ?? "",
   });
   const [powerTeams, setPowerTeams] = useState(chapter.settings.powerTeamsEnabled);
+  const [seatCategories, setSeatCategories] = useState(
+    chapter.settings.seatCategoriesEnabled,
+  );
+  const [leaderboard, setLeaderboard] = useState(
+    chapter.settings.leaderboardEnabled,
+  );
   const [seats, setSeats] = useState<Record<string, string[]>>(() => {
     const initial: Record<string, string[]> = {};
     for (const team of chapter.teams) initial[team.id] = [...team.seats];
@@ -114,6 +122,8 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
         visitorRate: percentToFraction(values.visitorRate) ?? "",
         conversionRate: percentToFraction(values.conversionRate) ?? "",
         powerTeamsEnabled: powerTeams,
+        seatCategoriesEnabled: seatCategories,
+        leaderboardEnabled: leaderboard,
         seats,
       };
       const result = await updateChapterAction(payload);
@@ -316,7 +326,36 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
             </span>
           </span>
         </label>
-        {powerTeams !== chapter.settings.powerTeamsEnabled && chapter.liveWorkshop ? (
+        <NightToggle
+          checked={seatCategories}
+          onChange={(value) => {
+            setSeatCategories(value);
+            setSaved(false);
+          }}
+          title="Group the open seats by power team"
+          on="Seats sit under the four headings, on the board and on the phone."
+          off="One flat list of open seats. Each seat keeps its team behind the scenes, so the pipeline map still files a trade correctly."
+        />
+
+        <NightToggle
+          checked={leaderboard}
+          onChange={(value) => {
+            setLeaderboard(value);
+            setSaved(false);
+          }}
+          title="Score the night"
+          on={
+            powerTeams
+              ? "The board shows each power team's points, and who is ahead."
+              : "The board shows who has added the most, and their points."
+          }
+          off="No scoring. The board shows the room's running total against its target."
+        />
+
+        {(powerTeams !== chapter.settings.powerTeamsEnabled ||
+          seatCategories !== chapter.settings.seatCategoriesEnabled ||
+          leaderboard !== chapter.settings.leaderboardEnabled) &&
+        chapter.liveWorkshop ? (
           <p className="rounded-xl border border-bni bg-surface-muted p-3 text-xs font-semibold text-foreground">
             A workshop is running right now. Changing this mid-session changes
             what the phones and the board are showing.
@@ -488,6 +527,44 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
         </button>
       </Section>
     </div>
+  );
+}
+
+
+/**
+ * One decision about how the night reads, as a checkbox that explains both
+ * answers.
+ *
+ * The description changes with the state rather than describing only the
+ * "on" case, because whoever is setting a chapter up has never seen either
+ * board and "Score the night" alone does not say what the alternative is.
+ */
+function NightToggle({
+  checked,
+  onChange,
+  title,
+  on,
+  off,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  title: string;
+  on: string;
+  off: string;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5 size-4 shrink-0"
+      />
+      <span>
+        <span className="block text-sm font-bold text-foreground">{title}</span>
+        <span className="block text-xs text-muted">{checked ? on : off}</span>
+      </span>
+    </label>
   );
 }
 

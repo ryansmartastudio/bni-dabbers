@@ -56,6 +56,7 @@ export default async function WorkshopBoardPage({
     round2Seconds: session.round2Seconds,
     totalContacts: revealed ? board.totalContacts : null,
     points: board.points,
+    byMember: board.byMember,
     seats: board.seats,
     recent: board.recent,
     participants,

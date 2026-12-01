@@ -13,6 +13,8 @@ import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
 import {
   NAMES_PER_SEAT,
   chapterTargetFor,
+  stagesFor,
+  type Team,
   teamTargetFor,
   getTeam,
   type WorkshopConstants,
@@ -22,7 +24,9 @@ import type { WorkshopState } from "@/lib/workshop/session";
 import {
   useChapterName,
   useChapterTeams,
+  useLeaderboard,
   usePowerTeams,
+  useSeatCategories,
 } from "@/components/workshop/teams-context";
 
 const POLL_MS = 1000;
@@ -39,16 +43,16 @@ type BoardProps = {
   controlSecret: string | null;
 };
 
-/** The order the arrow keys walk through. */
-const SEQUENCE: WorkshopState[] = [
-  "waiting",
-  "round1",
-  "break",
-  "round2",
-  "ended",
-  "slide1",
-  "slide2",
-];
+/**
+ * The order the arrow keys walk through.
+ *
+ * Taken from the shared list rather than written out here again. This copy
+ * named all seven states regardless of the chapter, so a chapter with no
+ * power teams -- whose buttons correctly offered one extended round -- still
+ * walked waiting, round 1, break, round 2 when somebody drove the night with
+ * the arrow key. Which is how the night IS driven: nobody stands at the
+ * projector clicking a panel on their phone.
+ */
 
 /** Steps within each slide, walked through before moving on. */
 const SLIDE_STEPS: Partial<Record<WorkshopState, number>> = {
@@ -78,6 +82,11 @@ export function Board({
   // at its first step without an effect reconciling it.
   const [stepByState, setStepByState] = useState<Partial<Record<WorkshopState, number>>>({});
   const [, startTransition] = useTransition();
+  // Read up here because the arrow keys below need it: which stages this
+  // chapter walks through depends on whether it has power teams at all.
+  const powerTeams = usePowerTeams();
+  const seatCategories = useSeatCategories();
+  const leaderboard = useLeaderboard();
 
   const canControl = Boolean(controlSecret);
 
@@ -100,6 +109,10 @@ export function Board({
     [controlSecret],
   );
 
+  // The chapter's own walk: a chapter with no power teams never enters
+  // round 1 or the break, because it has no teams to divide the room by.
+  const sequence = stagesFor(powerTeams);
+
   const forward = useCallback(() => {
     const state = snapshot.state;
     // A slide reveals its own steps before the session moves on.
@@ -107,9 +120,9 @@ export function Board({
       setStepByState((prev) => ({ ...prev, [state]: slideStep + 1 }));
       return;
     }
-    const next = SEQUENCE[SEQUENCE.indexOf(state) + 1];
+    const next = sequence[sequence.indexOf(state) + 1];
     if (next) goTo(next);
-  }, [snapshot.state, slideStep, goTo]);
+  }, [snapshot.state, slideStep, goTo, sequence]);
 
   const back = useCallback(() => {
     const state = snapshot.state;
@@ -117,12 +130,12 @@ export function Board({
       setStepByState((prev) => ({ ...prev, [state]: slideStep - 1 }));
       return;
     }
-    const previous = SEQUENCE[SEQUENCE.indexOf(state) - 1];
+    const previous = sequence[sequence.indexOf(state) - 1];
     if (!previous) return;
     // Stepping back into a slide lands on its last step, ready to review.
     setStepByState((prev) => ({ ...prev, [previous]: stepsFor(previous) }));
     goTo(previous);
-  }, [snapshot.state, slideStep, goTo]);
+  }, [snapshot.state, slideStep, goTo, sequence]);
 
   useBoardKeys({ enabled: canControl, onForward: forward, onBack: back });
 
@@ -141,11 +154,14 @@ export function Board({
   }, [snapshot.milestones]);
 
   const teams = useChapterTeams();
-  const powerTeams = usePowerTeams();
   const chapterName = useChapterName();
-  const leaderPoints = powerTeams
-    ? Math.max(...teams.map((t) => snapshot.points[t.id] ?? 0))
-    : 0;
+  // The gold ring marks the team in front, so it belongs to the scoring
+  // toggle rather than to having teams at all: a chapter with teams that has
+  // switched scoring off is not in front of anybody.
+  const leaderPoints =
+    powerTeams && leaderboard
+      ? Math.max(...teams.map((t) => snapshot.points[t.id] ?? 0))
+      : 0;
   const roundOpen = snapshot.state === "round1" || snapshot.state === "round2";
   const latest = snapshot.recent[0];
 
@@ -224,6 +240,19 @@ export function Board({
         </div>
       </header>
 
+      {!seatCategories ? (
+        /* One flat list. A chapter that does not run power teams does not
+           think in those four groups either -- it has a list of seats it
+           wants filled, and four headings over two seats each is an
+           organising principle getting in the way of a list. Each seat still
+           carries its team on the row, so the pipeline map is unaffected. */
+        <FlatSeats
+          teams={teams}
+          snapshot={snapshot}
+          latest={latest}
+          reduced={reduced}
+        />
+      ) : (
       <div className="workshop-board-cols">
         {teams.map((team) => {
           const seats = snapshot.seats[team.id] ?? team.seats.map(() => 0);
@@ -261,7 +290,7 @@ export function Board({
               <h2 className="workshop-board-team">{team.name}</h2>
 
               <div className="flex items-baseline justify-between">
-                {powerTeams ? (
+                {powerTeams && leaderboard ? (
                   <>
                     <Odometer value={points} className="workshop-board-points" />
                     <span className="workshop-board-points-label">points</span>
@@ -290,36 +319,14 @@ export function Board({
                     latest?.seatTeam === team.id && latest?.seatIndex === index;
 
                   return (
-                    <motion.div
+                    <Slot
                       key={seat}
-                      className={`workshop-board-slot ${full ? "is-full" : ""}`}
-                      animate={
-                        justLanded && !reduced
-                          ? { scale: [1, 1.045, 1] }
-                          : { scale: 1 }
-                      }
-                      transition={{ duration: 0.45 }}
-                    >
-                      <span>{seat}</span>
-                      {full ? (
-                        <span className="workshop-board-triple">3× POINTS</span>
-                      ) : (
-                        <span className="workshop-board-pips">
-                          {Array.from({ length: NAMES_PER_SEAT }, (_, i) => (
-                            <motion.i
-                              key={i}
-                              animate={{ scale: i < count ? 1 : 0.78 }}
-                              transition={
-                                reduced
-                                  ? { duration: 0 }
-                                  : { type: "spring", stiffness: 420, damping: 22 }
-                              }
-                              className={i < count ? "is-on" : ""}
-                            />
-                          ))}
-                        </span>
-                      )}
-                    </motion.div>
+                      seat={seat}
+                      count={count}
+                      full={full}
+                      justLanded={justLanded}
+                      reduced={reduced}
+                    />
                   );
                 })}
               </div>
@@ -333,6 +340,7 @@ export function Board({
           );
         })}
       </div>
+      )}
 
       <div className="workshop-board-ticker">
         <span className="workshop-board-ticker-key">JUST ADDED</span>
@@ -347,7 +355,9 @@ export function Board({
               transition={{ type: "spring", stiffness: 420, damping: 32 }}
               className="workshop-board-chip"
             >
-              <b>{item.category}</b> · {getTeam(item.byTeam)?.name} +{item.points}
+              <b>{item.category}</b>
+              {item.byTeam ? ` · ${getTeam(item.byTeam)?.name ?? ""}` : ""} +
+              {item.points}
             </motion.span>
           ))}
         </AnimatePresence>
@@ -381,6 +391,126 @@ export function Board({
   );
 }
 
+
+/**
+ * One open seat, with its four pips.
+ *
+ * Its own component because the board draws these two ways now -- grouped
+ * under the four power-team headings, or as one flat list for a chapter that
+ * does not think in those groups. Two copies of this markup would drift, and
+ * the thing that would drift is what the room is looking at.
+ */
+function Slot({
+  seat,
+  count,
+  full,
+  justLanded,
+  reduced,
+}: {
+  seat: string;
+  count: number;
+  full: boolean;
+  justLanded: boolean;
+  reduced: boolean;
+}) {
+  return (
+    <motion.div
+      className={`workshop-board-slot ${full ? "is-full" : ""}`}
+      animate={justLanded && !reduced ? { scale: [1, 1.045, 1] } : { scale: 1 }}
+      transition={{ duration: 0.45 }}
+    >
+      <span>{seat}</span>
+      {full ? (
+        <span className="workshop-board-triple">3× POINTS</span>
+      ) : (
+        <span className="workshop-board-pips">
+          {Array.from({ length: NAMES_PER_SEAT }, (_, i) => (
+            <motion.i
+              key={i}
+              animate={{ scale: i < count ? 1 : 0.78 }}
+              transition={
+                reduced
+                  ? { duration: 0 }
+                  : { type: "spring", stiffness: 420, damping: 22 }
+              }
+              className={i < count ? "is-on" : ""}
+            />
+          ))}
+        </span>
+      )}
+    </motion.div>
+  );
+}
+
+
+/**
+ * Every open seat as one list, for a chapter that does not run power teams.
+ *
+ * One bar for the room rather than four, because with nothing to compare
+ * between there is nothing four bars could say that one does not. The seats
+ * come out in team order, which keeps related trades near each other without
+ * announcing a grouping nobody in the room belongs to.
+ */
+function FlatSeats({
+  teams,
+  snapshot,
+  latest,
+  reduced,
+}: {
+  teams: Team[];
+  snapshot: WorkshopSnapshot;
+  latest: WorkshopSnapshot["recent"][number] | undefined;
+  reduced: boolean;
+}) {
+  const rows = teams.flatMap((team) => {
+    const counts = snapshot.seats[team.id] ?? team.seats.map(() => 0);
+    return team.seats.map((seat, index) => ({
+      key: `${team.id}-${index}`,
+      seat,
+      count: counts[index] ?? 0,
+      justLanded: latest?.seatTeam === team.id && latest?.seatIndex === index,
+    }));
+  });
+
+  const target = rows.length * NAMES_PER_SEAT;
+  const filled = rows.reduce((total, row) => total + row.count, 0);
+
+  return (
+    <div className="workshop-board-flat">
+      <div className="workshop-board-flat-head">
+        <div className="workshop-board-bar">
+          <motion.b
+            animate={{ width: `${target > 0 ? (filled / target) * 100 : 0}%` }}
+            transition={
+              reduced
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 160, damping: 26 }
+            }
+            style={{ background: "currentColor" }}
+          />
+        </div>
+        <p className="workshop-board-progress">
+          {filled} / {target} names added across {rows.length} open{" "}
+          {rows.length === 1 ? "seat" : "seats"}
+        </p>
+      </div>
+
+      <div className="workshop-board-flat-slots">
+        {rows.map((row) => (
+          <Slot
+            key={row.key}
+            seat={row.seat}
+            count={row.count}
+            full={row.count >= NAMES_PER_SEAT}
+            justLanded={row.justLanded}
+            reduced={reduced}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function BoardOverlay({
   snapshot,
   joinUrl,
@@ -391,6 +521,7 @@ function BoardOverlay({
   reduced: boolean;
 }) {
   const powerTeams = usePowerTeams();
+  const scored = useLeaderboard();
   const overlayTeams = useChapterTeams();
   const roomTarget = chapterTargetFor(overlayTeams);
   // Twenty was this app's first chapter. Every chapter sets its own now.
@@ -427,20 +558,90 @@ function BoardOverlay({
             className="workshop-board-total is-compact"
           />
           <p className="workshop-board-total-label">potential new visitors to invite</p>
-          {/* No ranking without power teams. A room of ten all know each
-              other, and a visible table of who did least lands badly -- the
-              target is something to beat together instead. */}
-          {powerTeams ? (
-            <Leaderboard points={snapshot.points} reduced={reduced} />
-          ) : (
+          {/* Whether the night is scored is the chapter's own call now. It
+              used to follow power teams, which meant a small chapter could
+              not have a competition at all -- and it wanted one, just per
+              member rather than per team, because ten people who all know
+              each other compete as themselves. */}
+          {!scored ? (
             <p className="workshop-board-progress">
               {snapshot.totalContacts ?? 0} of {roomTarget} seats filled across
               the room
             </p>
+          ) : powerTeams ? (
+            <Leaderboard points={snapshot.points} reduced={reduced} />
+          ) : (
+            <MemberStandings rows={snapshot.byMember} reduced={reduced} />
           )}
         </>
       ) : null}
     </motion.div>
+  );
+}
+
+
+/**
+ * Who added the most, for a chapter with no teams to rank.
+ *
+ * Only the top few, because the point is a winner rather than a full table:
+ * a room of ten where everybody knows everybody does not need the bottom of
+ * the list projected onto a wall. Ties share a place rather than being
+ * broken arbitrarily.
+ */
+function MemberStandings({
+  rows,
+  reduced,
+}: {
+  rows: WorkshopSnapshot["byMember"];
+  reduced: boolean;
+}) {
+  if (rows.length === 0) {
+    return (
+      <p className="workshop-board-progress">
+        Nobody added a name tonight.
+      </p>
+    );
+  }
+
+  const best = rows[0]?.points ?? 0;
+  // Places worked out before the render rather than during it, so a tie
+  // shares a place without a row having to remember the one above it.
+  const top: Array<WorkshopSnapshot["byMember"][number] & { place: number }> =
+    [];
+  rows.slice(0, 5).forEach((row, index) => {
+    const previous = top[index - 1];
+    top.push({
+      ...row,
+      place:
+        previous && previous.points === row.points ? previous.place : index + 1,
+    });
+  });
+
+  return (
+    <ol className="workshop-board-standings">
+      {top.map((row, index) => {
+        const leads = row.points === best && best > 0;
+        return (
+          <motion.li
+            key={row.name}
+            layout={!reduced}
+            initial={reduced ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: reduced ? 0 : index * 0.12 }}
+            className={leads ? "is-leader" : ""}
+          >
+            <span className="workshop-board-standings-place">{row.place}</span>
+            <span className="workshop-board-standings-name">{row.name}</span>
+            <span className="workshop-board-standings-count">
+              {row.contacts} {row.contacts === 1 ? "name" : "names"}
+            </span>
+            <span className="workshop-board-standings-points">
+              {row.points}
+            </span>
+          </motion.li>
+        );
+      })}
+    </ol>
   );
 }
 

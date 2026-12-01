@@ -75,6 +75,7 @@ export default async function WorkshopAdminPage({
     round2Seconds: session.round2Seconds,
     totalContacts: board.totalContacts,
     points: board.points,
+    byMember: board.byMember,
     seats: board.seats,
     recent: board.recent,
     participants: [],

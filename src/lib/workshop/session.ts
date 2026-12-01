@@ -11,18 +11,14 @@ import {
   ROUND_DURATIONS,
   SINGLE_ROUND_SECONDS,
   type WorkshopConstants,
+  type WorkshopState,
 } from "@/lib/workshop/config";
 import { getProjectionInputs } from "@/lib/crm/projections";
 import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
 
-export type WorkshopState =
-  | "waiting"
-  | "round1"
-  | "break"
-  | "round2"
-  | "ended"
-  | "slide1"
-  | "slide2";
+// Defined in config.ts, beside the sequences it walks through; re-exported
+// here because every caller already imports it from the session module.
+export type { WorkshopState };
 
 /** States in which the server accepts submissions. */
 export function isRoundOpen(state: WorkshopState): boolean {

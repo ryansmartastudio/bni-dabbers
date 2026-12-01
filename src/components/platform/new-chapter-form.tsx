@@ -47,6 +47,8 @@ export function NewChapterForm({ template }: { template: Team[] }) {
   // A big chapter divides into power teams and runs two rounds; a small one
   // has nothing to divide and runs one.
   const [powerTeams, setPowerTeams] = useState(true);
+  const [seatCategories, setSeatCategories] = useState(true);
+  const [leaderboard, setLeaderboard] = useState(true);
   // A list per team, not a fixed grid: chapters have different numbers of
   // seats open, and the twenty here are only a starting point.
   const [seats, setSeats] = useState<Record<string, string[]>>(() => {
@@ -89,6 +91,8 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         conversionRate: percentToFraction(values.conversionRate) ?? "",
         seats,
         powerTeamsEnabled: powerTeams,
+        seatCategoriesEnabled: seatCategories,
+        leaderboardEnabled: leaderboard,
       };
       const result = await createChapterAction(payload);
       if (!result.ok) {
@@ -316,6 +320,26 @@ export function NewChapterForm({ template }: { template: Team[] }) {
             </span>
           </span>
         </label>
+
+        <NightToggle
+          checked={seatCategories}
+          onChange={setSeatCategories}
+          title="Group the open seats by power team"
+          on="Seats sit under the four headings, on the board and on the phone."
+          off="One flat list of open seats. Each seat keeps its team behind the scenes, so the pipeline map still files a trade correctly."
+        />
+
+        <NightToggle
+          checked={leaderboard}
+          onChange={setLeaderboard}
+          title="Score the night"
+          on={
+            powerTeams
+              ? "The board shows each power team's points, and who is ahead."
+              : "The board shows who has added the most, and their points."
+          }
+          off="No scoring. The board shows the room's running total against its target."
+        />
       </Section>
 
       <Section
@@ -323,7 +347,9 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         note={
           powerTeams
             ? "Pre-filled with Dabbers' twenty as a starting point. Rename any that do not match — the pipeline map files a visitor's trade by these names."
-            : "Pre-filled with Dabbers' twenty as a starting point. The four headings stay as a way of grouping seats on the board, even though nobody belongs to one."
+            : seatCategories
+              ? "Pre-filled with Dabbers' twenty as a starting point. The four headings stay as a way of grouping seats on the board, even though nobody belongs to one."
+              : "Pre-filled with Dabbers' twenty as a starting point. The board will show these as one flat list; the headings here are only how they are entered."
         }
       >
         <div className="space-y-4">
@@ -465,6 +491,37 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         </Link>
       </div>
     </div>
+  );
+}
+
+
+/** One decision about how the night reads, explaining both answers. */
+function NightToggle({
+  checked,
+  onChange,
+  title,
+  on,
+  off,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  title: string;
+  on: string;
+  off: string;
+}) {
+  return (
+    <label className="flex cursor-pointer items-start gap-3">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-0.5 size-4 shrink-0"
+      />
+      <span>
+        <span className="block text-sm font-bold text-foreground">{title}</span>
+        <span className="block text-xs text-muted">{checked ? on : off}</span>
+      </span>
+    </label>
   );
 }
 
