@@ -1,4 +1,4 @@
-import { getRequestChapterId } from "@/lib/chapter-request";
+import { requireRequestChapter } from "@/lib/chapter-request";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { AdminPanel } from "@/components/workshop/admin-panel";
@@ -33,7 +33,8 @@ export default async function WorkshopAdminPage({
 
   // A wrong secret is a 404, not a 403: nothing here should confirm that an
   // admin page exists at this path.
-  const chapterId = await getRequestChapterId();
+  const chapter = await requireRequestChapter();
+  const chapterId = chapter.id;
   if (!(await isValidAdminSecretFor(chapterId, secret))) notFound();
 
   // On the subdomain the proxy strips the /workshop segment; on the main-domain
@@ -46,10 +47,10 @@ export default async function WorkshopAdminPage({
   const tab: AdminTabId = query.tab === "sessions" ? "sessions" : "live";
 
   if (tab === "sessions") {
-    const sessions = await listWorkshopSessions(await getRequestChapterId());
+    const sessions = await listWorkshopSessions(chapterId);
     return (
       <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-        <p className="marketing-eyebrow">BNI Dabbers · Growth Workshop</p>
+        <p className="marketing-eyebrow">{chapter.name} · Growth Workshop</p>
         <h1 className="mt-2 mb-5 text-3xl font-bold tracking-[-0.02em] text-foreground">
           Previous sessions
         </h1>
@@ -86,7 +87,7 @@ export default async function WorkshopAdminPage({
       initial={initial}
       constants={sessionConstants(session)}
       totalContacts={board.totalContacts}
-      joinUrl={getWorkshopJoinUrl()}
+      joinUrl={getWorkshopJoinUrl(chapter.slug)}
       showSimulation={sim}
       portalPassword={session.portalPassword ?? ""}
       basePath={basePath}

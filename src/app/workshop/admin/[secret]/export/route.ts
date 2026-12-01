@@ -1,4 +1,4 @@
-import { getRequestChapterId } from "@/lib/chapter-request";
+import { requireRequestChapter } from "@/lib/chapter-request";
 import ExcelJS from "exceljs";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -17,7 +17,7 @@ const UNKNOWN_MEMBER = "Not recorded";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * The workbook Harry and Matt work the follow-up from.
+ * The workbook the chapter works the follow-up from.
  *
  * A sheet per round, because the rounds mean different things: round 1 is a
  * member filling their own team's seats, round 2 is anyone filling the gaps.
@@ -109,14 +109,15 @@ export async function GET(
   { params }: { params: Promise<{ secret: string }> },
 ) {
   const { secret } = await params;
-  const chapterId = await getRequestChapterId();
+  const chapter = await requireRequestChapter();
+  const chapterId = chapter.id;
   if (!(await isValidAdminSecretFor(chapterId, secret))) {
     return new Response("Not found", { status: 404 });
   }
 
   // ?session=<id> exports an archived run; without it, the live one.
   const requested = new URL(request.url).searchParams.get("session");
-  const sessionId = requested ?? (await getLiveSession(await getRequestChapterId())).id;
+  const sessionId = requested ?? (await getLiveSession(chapterId)).id;
 
   if (!UUID.test(sessionId)) {
     return new Response("Not found", { status: 404 });
@@ -142,7 +143,7 @@ export async function GET(
   const round2 = rows.filter((row) => row.round === 2);
 
   const book = new ExcelJS.Workbook();
-  book.creator = "BNI Dabbers Growth Workshop";
+  book.creator = `${chapter.name} Growth Workshop`;
   book.created = new Date();
 
   addContactSheet(
@@ -235,7 +236,7 @@ export async function GET(
     headers: {
       "content-type":
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "content-disposition": `attachment; filename="dabbers-workshop-contacts-${stamp}.xlsx"`,
+      "content-disposition": `attachment; filename="${chapter.slug}-workshop-contacts-${stamp}.xlsx"`,
       "cache-control": "no-store",
     },
   });

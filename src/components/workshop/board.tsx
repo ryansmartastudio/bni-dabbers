@@ -20,6 +20,7 @@ import {
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
 import {
+  useChapterName,
   useChapterTeams,
   usePowerTeams,
 } from "@/components/workshop/teams-context";
@@ -141,6 +142,7 @@ export function Board({
 
   const teams = useChapterTeams();
   const powerTeams = usePowerTeams();
+  const chapterName = useChapterName();
   const leaderPoints = powerTeams
     ? Math.max(...teams.map((t) => snapshot.points[t.id] ?? 0))
     : 0;
@@ -189,7 +191,7 @@ export function Board({
             {chapterLogoUrl ? (
               <Image
                 src={chapterLogoUrl}
-                alt="BNI Dabbers"
+                alt={chapterName}
                 width={1350}
                 height={480}
                 className="h-[3.4cqi] w-auto"
@@ -197,7 +199,9 @@ export function Board({
                 unoptimized
               />
             ) : (
-              <span className="workshop-board-brand">BNI DABBERS</span>
+              <span className="workshop-board-brand">
+                {chapterName.toUpperCase()}
+              </span>
             )}
             <span className="workshop-board-brand">GROWTH WORKSHOP</span>
           </div>

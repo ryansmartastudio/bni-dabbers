@@ -1,6 +1,5 @@
 import { getRequestChapterId } from "@/lib/chapter-request";
 import { PortalApp } from "@/components/workshop/portal/portal-app";
-import { getDefaultChapterId } from "@/lib/chapters";
 import { getChapterMessageFacts } from "@/lib/crm/message-facts";
 import { getLiveSession, sessionConstants } from "@/lib/workshop/session";
 

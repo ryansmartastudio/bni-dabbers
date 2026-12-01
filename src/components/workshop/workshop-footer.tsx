@@ -1,14 +1,16 @@
 import Link from "next/link";
+import { useChapterName } from "@/components/workshop/teams-context";
 
 /**
  * Workshop footer. Deliberately quiet — a single line of chapter context and a
  * light-touch build credit, so it never competes with the session itself.
  */
 export function WorkshopFooter() {
+  const chapterName = useChapterName();
   return (
     <footer className="mt-auto border-t border-border bg-surface-muted/50">
       <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p>BNI Dabbers · Cheshire East</p>
+        <p>{chapterName || "Growth workshop"}</p>
         <p>
           Made real by{" "}
           <Link

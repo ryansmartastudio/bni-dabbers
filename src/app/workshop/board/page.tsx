@@ -1,4 +1,4 @@
-import { getRequestChapterId } from "@/lib/chapter-request";
+import { requireRequestChapter } from "@/lib/chapter-request";
 import { Board } from "@/components/workshop/board";
 import { getWorkshopJoinUrl, getWorkshopPortalUrl } from "@/lib/workshop";
 import { isValidAdminSecretFor } from "@/lib/workshop/admin";
@@ -27,7 +27,8 @@ export default async function WorkshopBoardPage({
   const query = await searchParams;
   // The projector laptop drives the session when opened with the admin key.
   const key = typeof query.key === "string" ? query.key : "";
-  const chapterId = await getRequestChapterId();
+  const chapter = await requireRequestChapter();
+  const chapterId = chapter.id;
   const controlSecret = (await isValidAdminSecretFor(chapterId, key))
     ? key
     : null;
@@ -64,8 +65,8 @@ export default async function WorkshopBoardPage({
   return (
     <Board
       initial={initial}
-      joinUrl={getWorkshopJoinUrl()}
-      portalUrl={getWorkshopPortalUrl()}
+      joinUrl={getWorkshopJoinUrl(chapter.slug)}
+      portalUrl={getWorkshopPortalUrl(chapter.slug)}
       portalPassword={session.portalPassword}
       chapterLogoUrl={settings.chapterLogoUrl}
       constants={sessionConstants(session)}

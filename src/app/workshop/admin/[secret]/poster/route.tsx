@@ -3,7 +3,7 @@ import { getWorkshopJoinUrl } from "@/lib/workshop";
 import { PICKER_CHECK_PATH } from "@/lib/workshop/picker-setup";
 import { generateQrDataUrl } from "@/lib/qr";
 import { isValidAdminSecretFor } from "@/lib/workshop/admin";
-import { getRequestChapterId } from "@/lib/chapter-request";
+import { requireRequestChapter } from "@/lib/chapter-request";
 import { getChapterBranding } from "@/lib/settings";
 import "@/pdf/fonts";
 import { WorkshopPoster } from "@/pdf/workshop-poster";
@@ -16,12 +16,13 @@ export async function GET(
   { params }: { params: Promise<{ secret: string }> },
 ) {
   const { secret } = await params;
-  const chapterId = await getRequestChapterId();
+  const chapter = await requireRequestChapter();
+  const chapterId = chapter.id;
   if (!(await isValidAdminSecretFor(chapterId, secret))) {
     return new Response("Not found", { status: 404 });
   }
 
-  const joinUrl = getWorkshopJoinUrl();
+  const joinUrl = getWorkshopJoinUrl(chapter.slug);
   const checkUrl = `${joinUrl}${PICKER_CHECK_PATH}`;
   const [settings, qrDataUrl, checkQrDataUrl] = await Promise.all([
     getChapterBranding(chapterId),
@@ -32,6 +33,7 @@ export async function GET(
   const buffer = await renderToBuffer(
     <WorkshopPoster
       joinUrl={joinUrl}
+      chapterName={settings.chapterName || chapter.name}
       chapterLogoUrl={settings.chapterLogoUrl}
       qrDataUrl={qrDataUrl}
       checkUrl={checkUrl}
@@ -42,7 +44,7 @@ export async function GET(
   return new Response(new Uint8Array(buffer), {
     headers: {
       "content-type": "application/pdf",
-      "content-disposition": 'inline; filename="dabbers-workshop-qr-poster.pdf"',
+      "content-disposition": `inline; filename="${chapter.slug}-workshop-qr-poster.pdf"`,
       "cache-control": "no-store",
     },
   });

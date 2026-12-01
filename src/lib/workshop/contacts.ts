@@ -201,7 +201,7 @@ export async function submitContact(
   if (clash) {
     return {
       ok: false,
-      error: `${value.contactName} is already a Dabbers member. We're looking for people outside BNI.`,
+      error: `${value.contactName} is already a member of this chapter. We're looking for people outside BNI.`,
     };
   }
 

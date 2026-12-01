@@ -16,9 +16,9 @@ import {
   GRIP_STEPS,
   INVITE_TIPS,
   LINKEDIN_NOTE_LIMIT,
-  MESSAGE_RULES,
+  messageRules,
   MESSAGE_TEMPLATES,
-  OUTREACH_GROUP_NAME,
+  outreachGroupName,
   PODCASTS,
   PODCAST_HOME,
   type ChapterMessageFacts,
@@ -35,7 +35,7 @@ function check(label: string, ok: boolean, detail = "") {
 }
 
 const facts: ChapterMessageFacts = {
-  groupName: OUTREACH_GROUP_NAME,
+  groupName: outreachGroupName("BNI Dabbers"),
   venue: "Crewe Hall Hotel & Spa",
   meetingDay: "Thursday",
   meetingStart: "06:45",
@@ -132,7 +132,7 @@ for (const { template, text } of filledAll) {
   // "Don't mention BNI." The group has a name for a reason.
   check(`${template.id} never says BNI`, !/\bBNI\b/i.test(text));
   check(`${template.id} calls it a referral group`,
-    text.includes(OUTREACH_GROUP_NAME));
+    text.includes(facts.groupName));
   check(`${template.id} is not a networking group`, !/networking/i.test(text));
   // "No long dashes. They make messages read as AI-written."
   check(`${template.id} has no em dash`, !text.includes("—"));
@@ -221,8 +221,17 @@ check("punctuation alone is undefined", isTradeOpen("---", facts) === undefined)
 console.log("\nThe supporting copy");
 check("four GRIP steps", GRIP_STEPS.length === 4);
 check("GRIP spells GRIP", GRIP_STEPS.map((s) => s.letter).join("") === "GRIP");
-check("six rules", MESSAGE_RULES.length === 6);
-check("the rules name the group", MESSAGE_RULES.some((r) => r.includes(OUTREACH_GROUP_NAME)));
+const rules = messageRules(facts.groupName);
+check("six rules", rules.length === 6);
+check("the rules name the group", rules.some((r) => r.includes(facts.groupName)));
+// Derived, so a second chapter gets its own invite name with nothing typed
+// in -- and Dabbers gets exactly the string this used to hardcode.
+check("Dabbers keeps its old group name",
+  outreachGroupName("BNI Dabbers") === "Dabbers - The Business Referral Group");
+check("another chapter gets its own",
+  outreachGroupName("BNI Saltline") === "Saltline - The Business Referral Group");
+check("a nameless chapter still reads as a group",
+  outreachGroupName("") === "The Business Referral Group");
 check("six tips, so the portal heading stays true", INVITE_TIPS.length === 6);
 // The old "Say what it costs" tip told members to do what Harry's rules forbid.
 check("no tip tells you to mention the cost",

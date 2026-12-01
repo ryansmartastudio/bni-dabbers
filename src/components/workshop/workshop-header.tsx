@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useChapterName } from "@/components/workshop/teams-context";
 
 type WorkshopHeaderProps = {
   /** Short label for the session, shown beside the chapter mark. */
@@ -11,6 +12,7 @@ type WorkshopHeaderProps = {
  * off into the directory mid-exercise.
  */
 export function WorkshopHeader({ eyebrow = "Visitor workshop" }: WorkshopHeaderProps) {
+  const chapterName = useChapterName();
   return (
     <header className="border-b border-border bg-white">
       <div className="absolute inset-x-0 top-0 h-1 bg-bni" aria-hidden="true" />
@@ -21,7 +23,7 @@ export function WorkshopHeader({ eyebrow = "Visitor workshop" }: WorkshopHeaderP
           </span>
           <span>
             <span className="block text-sm font-semibold tracking-wide text-foreground">
-              BNI Dabbers
+              {chapterName || "Growth workshop"}
             </span>
             <span className="block text-xs text-muted">{eyebrow}</span>
           </span>

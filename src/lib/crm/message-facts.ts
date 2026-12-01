@@ -5,7 +5,7 @@ import { formatMeetingDateForMessage } from "@/lib/meeting-date";
 import { getChapterSettingsFor } from "@/lib/settings";
 import { formatTyfcbHeadline, isTyfcbDisplayEnabled } from "@/lib/tyfcb";
 import {
-  OUTREACH_GROUP_NAME,
+  outreachGroupName,
   seatKey,
   type ChapterMessageFacts,
 } from "@/lib/workshop/toolkit";
@@ -31,7 +31,7 @@ export async function getChapterMessageFacts(
   ]);
 
   return {
-    groupName: OUTREACH_GROUP_NAME,
+    groupName: outreachGroupName(settings.chapterName),
     venue: settings.venueName,
     meetingDay: settings.meetingDay,
     meetingStart: settings.meetingStart,

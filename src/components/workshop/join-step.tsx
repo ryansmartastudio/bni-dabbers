@@ -144,7 +144,7 @@ export function JoinStep({
           onClick={() => setGuest(false)}
           className="mt-3 w-full py-3 text-sm text-muted underline"
         >
-          I&rsquo;m a Dabbers member
+          I&rsquo;m a member
         </button>
       </div>
     );
@@ -187,7 +187,7 @@ export function JoinStep({
             Visiting today?
           </span>
           <span className="block text-xs text-muted">
-            Not a Dabbers member — add yourself and join in
+            Not a member — add yourself and join in
           </span>
         </span>
         <span className="shrink-0 text-lg font-bold text-bni">→</span>
@@ -196,7 +196,8 @@ export function JoinStep({
       <div className="mt-3 space-y-2">
         {matches.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border bg-white px-4 py-6 text-center text-sm text-muted">
-            No one matches &ldquo;{query}&rdquo;. Check the spelling, or ask Harry.
+            No one matches &ldquo;{query}&rdquo;. Check the spelling, or ask
+            whoever is running the session.
           </p>
         ) : (
           matches.map((member) => {

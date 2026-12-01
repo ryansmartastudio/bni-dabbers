@@ -22,6 +22,7 @@ import type {
 import type { RosterMember } from "@/lib/workshop/roster";
 import type { WorkshopConstants } from "@/lib/workshop/config";
 import type { ChapterMessageFacts } from "@/lib/workshop/toolkit";
+import { useChapterName } from "@/components/workshop/teams-context";
 
 const REFRESH_MS = 6000;
 
@@ -65,6 +66,7 @@ export function PortalApp({
   facts: ChapterMessageFacts;
   requestedSessionId: string | null;
 }) {
+  const chapterName = useChapterName();
   const reduced = useReducedMotion() ?? false;
   const [session, setSession] = usePortalSession();
   const [contacts, setContacts] = useState<PortalContact[]>([]);
@@ -229,7 +231,9 @@ export function PortalApp({
     <div className="mx-auto w-full max-w-[1400px] px-4 pb-24 pt-6 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="marketing-eyebrow">BNI Dabbers · Visitor list</p>
+          <p className="marketing-eyebrow">
+            {chapterName ? `${chapterName} · Visitor list` : "Visitor list"}
+          </p>
           <h1 className="mt-1 text-2xl font-bold tracking-[-0.02em] text-foreground sm:text-3xl">
             Who are we inviting?
           </h1>
@@ -995,16 +999,19 @@ function PasswordGate({
   pending: boolean;
   error: string | null;
 }) {
+  const chapterName = useChapterName();
   const [value, setValue] = useState("");
   return (
     <div className="mx-auto max-w-sm px-4 py-16">
-      <p className="marketing-eyebrow">BNI Dabbers · Growth Workshop</p>
+      <p className="marketing-eyebrow">
+        {chapterName ? `${chapterName} · Growth Workshop` : "Growth Workshop"}
+      </p>
       <h1 className="mt-2 text-3xl font-bold tracking-[-0.02em] text-foreground">
         The visitor list
       </h1>
       <p className="mt-2 text-sm text-muted">
         Everyone we said we&rsquo;d invite, and who&rsquo;s inviting them. Members only
-        — Harry has the password.
+        — whoever is running the session has the password.
       </p>
 
       <form

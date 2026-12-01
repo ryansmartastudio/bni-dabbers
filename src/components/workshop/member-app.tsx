@@ -28,6 +28,7 @@ import {
   useChapterTeams,
   usePowerTeams,
 } from "@/components/workshop/teams-context";
+import { useChapterName } from "@/components/workshop/teams-context";
 
 const POLL_MS = 2500;
 
@@ -200,6 +201,7 @@ export function MemberApp({
   }
 
   const powerTeams = usePowerTeams();
+  const chapterName = useChapterName();
   const statusLabel = (
     powerTeams
       ? {
@@ -228,7 +230,7 @@ export function MemberApp({
 
       <header className="bg-bni px-5 pb-4 pt-6 text-white">
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/85">
-          BNI Dabbers · Growth Workshop
+          {chapterName ? `${chapterName} · Growth Workshop` : "Growth Workshop"}
         </p>
         <h1 className="mt-1 text-2xl font-bold">Who should we invite?</h1>
       </header>
@@ -418,7 +420,7 @@ function OutsideBniNote({ compact = false }: { compact?: boolean }) {
     <p
       className={`${compact ? "mt-3" : "mt-4"} rounded-xl border-2 border-bni bg-[#FDECEE] px-4 py-2.5 text-sm font-bold text-[#A51A26]`}
     >
-      People outside BNI only. Please don&rsquo;t add members of Dabbers or any other BNI chapter.
+      People outside BNI only. Please don&rsquo;t add members of this chapter or any other BNI chapter.
     </p>
   );
 }
@@ -488,7 +490,8 @@ function TeamChip({
           className="overflow-hidden"
         >
           <p className="mt-3 rounded-lg border border-[#C9A227] bg-[#FFFBEF] px-3 py-2 text-xs font-semibold text-foreground">
-            Have a quick word with Harry before you move — he&rsquo;s keeping the teams
+            Have a quick word with whoever is running the session before you
+            move — they&rsquo;re keeping the teams
             even.
           </p>
           <div className="mt-2 grid gap-1.5">

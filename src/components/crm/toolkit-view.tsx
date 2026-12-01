@@ -6,7 +6,7 @@ import type { ProjectionInputs } from "@/lib/crm/projections";
 import {
   GRIP_STEPS,
   INVITE_TIPS,
-  MESSAGE_RULES,
+  messageRules,
   MESSAGE_TEMPLATES,
   PODCASTS,
   PODCAST_HOME,
@@ -181,7 +181,7 @@ export function ToolkitView({ meName, facts, projections }: Props) {
           Rules for every message
         </h2>
         <ul className="space-y-1.5 rounded-2xl border border-border bg-white p-4">
-          {MESSAGE_RULES.map((rule) => (
+          {messageRules(facts.groupName).map((rule) => (
             <li
               key={rule}
               className="flex gap-2 text-sm leading-relaxed text-foreground"

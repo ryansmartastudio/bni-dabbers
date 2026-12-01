@@ -431,7 +431,9 @@ export async function requireLinkedMember() {
  */
 export async function requireChapterAdmin() {
   const context = await requireChapterMember();
-  if (context.role !== "admin") {
+  // A platform admin is an admin of every chapter. Their Clerk role is about
+  // one chapter's website and says nothing about this one.
+  if (context.role !== "admin" && !context.platformAdmin) {
     redirect("/crm");
   }
   return context;
@@ -457,18 +459,48 @@ export async function requireChapterAdmin() {
 export async function requireChapterMember() {
   const context = await requireAuth();
   const member = await getCurrentMember();
+  const requested = await getRequestChapter();
+
+  // A platform admin gets into every chapter's CRM, on that chapter's own
+  // address, whether or not they are a member of it. They are the people who
+  // create the chapters and get called when one is stuck, so being sent back
+  // to their own CRM made the job impossible. The chapter still comes from
+  // the HOST, so what they are looking at is the chapter whose address they
+  // typed -- the boundary is intact, they are simply allowed across it.
+  // They keep their own member row -- it is who they are, and anything they
+  // write here is stamped with it. Only the chapter changes. A platform admin
+  // with no member row anywhere still lands on /my-profile below; everything
+  // in the CRM is written by a member, so there would be nobody to write as.
+  if (
+    requested &&
+    member &&
+    member.status === "active" &&
+    requested.id !== member.chapterId &&
+    (await isPlatformAdmin())
+  ) {
+    return {
+      ...context,
+      member,
+      chapterId: requested.id,
+      platformAdmin: true as const,
+    };
+  }
 
   if (!member || member.status !== "active") {
     redirect("/my-profile");
   }
 
-  const requested = await getRequestChapter();
   if (requested && requested.id !== member.chapterId) {
     const theirs = await getChapterById(member.chapterId);
     redirect(theirs ? `https://${chapterCrmHost(theirs.slug)}/` : "/my-profile");
   }
 
-  return { ...context, member, chapterId: member.chapterId };
+  return {
+    ...context,
+    member,
+    chapterId: member.chapterId,
+    platformAdmin: false as const,
+  };
 }
 
 /**
@@ -499,6 +531,12 @@ export async function requireSiteAdmin() {
 
 export async function requireMemberAccess(memberId: string) {
   const context = await requireAuth();
+
+  // Any chapter's members, because a platform admin is who fixes a roster
+  // that was imported wrong -- including for a chapter they do not belong to.
+  if (await isPlatformAdmin()) {
+    return { ...context, isAdmin: true as const };
+  }
 
   if (context.role === "admin") {
     // Only inside their own chapter. This used to short-circuit on the role

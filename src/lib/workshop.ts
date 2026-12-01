@@ -8,7 +8,11 @@
  * as a fallback if DNS misbehaves on the day — both are noindexed.
  */
 
-import { normaliseHost, routeForHost } from "@/lib/chapter-host";
+import {
+  chapterWorkshopHost,
+  normaliseHost,
+  routeForHost,
+} from "@/lib/chapter-host";
 
 export const WORKSHOP_PATH_PREFIX = "/workshop";
 
@@ -48,9 +52,19 @@ export function toWorkshopPath(pathname: string): string {
   return `${WORKSHOP_PATH_PREFIX}${pathname}`;
 }
 
-/** Public URL members scan to join. Used on the board and the printed poster. */
-export function getWorkshopJoinUrl(): string {
-  return `https://${WORKSHOP_HOST}`;
+/**
+ * Public URL members scan to join. Used on the board and the printed poster.
+ *
+ * Takes the chapter rather than reading one env value, and takes it as a
+ * required argument rather than defaulting. The default was this deployment's
+ * own host, so every chapter's QR code -- on the board, on the A4 poster
+ * pinned to the wall -- sent the room to the Dabbers workshop. The same shape
+ * of mistake as the roster and the CRM host: right for the first chapter,
+ * silently wrong for the second. A required argument is what makes the
+ * compiler find the next one.
+ */
+export function getWorkshopJoinUrl(slug: string): string {
+  return `https://${chapterWorkshopHost(slug)}`;
 }
 
 /**
@@ -60,6 +74,6 @@ export function getWorkshopJoinUrl(): string {
  * main-domain fallback: this URL ends up in the chapter WhatsApp group and
  * outlives whatever went wrong with DNS on the day.
  */
-export function getWorkshopPortalUrl(): string {
-  return `https://${WORKSHOP_HOST}/portal`;
+export function getWorkshopPortalUrl(slug: string): string {
+  return `https://${chapterWorkshopHost(slug)}/portal`;
 }

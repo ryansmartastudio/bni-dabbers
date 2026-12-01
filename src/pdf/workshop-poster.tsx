@@ -17,6 +17,8 @@ type PosterProps = {
   joinUrl: string;
   chapterLogoUrl: string | null;
   qrDataUrl: string;
+  /** The chapter this poster is for. On the wall, so never another's name. */
+  chapterName: string;
   /** Page two: where to check the setting actually took. */
   checkUrl: string;
   checkQrDataUrl: string;
@@ -29,6 +31,7 @@ type PosterProps = {
  */
 export function WorkshopPoster({
   joinUrl,
+  chapterName,
   chapterLogoUrl,
   qrDataUrl,
   checkUrl,
@@ -37,7 +40,7 @@ export function WorkshopPoster({
   const display = joinUrl.replace(/^https?:\/\//, "");
 
   return (
-    <Document title="BNI Dabbers Growth Workshop — scan to join">
+    <Document title={`${chapterName} Growth Workshop — scan to join`}>
       <Page
         size="A4"
         style={{
@@ -54,7 +57,9 @@ export function WorkshopPoster({
           {chapterLogoUrl ? (
             <Image src={chapterLogoUrl} style={{ height: 46, objectFit: "contain" }} />
           ) : (
-            <Text style={{ fontSize: 20, fontWeight: 700, color: RED }}>BNI DABBERS</Text>
+            <Text style={{ fontSize: 20, fontWeight: 700, color: RED }}>
+              {chapterName.toUpperCase()}
+            </Text>
           )}
           <Text
             style={{
@@ -118,8 +123,8 @@ export function WorkshopPoster({
           }}
         >
           <Text style={{ fontSize: 12, fontWeight: 700, color: "#A51A26", textAlign: "center" }}>
-            People outside BNI only — please don&apos;t add members of Dabbers
-            or any other BNI chapter.
+            People outside BNI only — please don&apos;t add members of this
+            chapter or any other BNI chapter.
           </Text>
         </View>
 
@@ -185,7 +190,7 @@ export function WorkshopPoster({
             textAlign: "center",
           }}
         >
-          BNI Dabbers · Cheshire East · Growth Workshop
+          {chapterName} · Growth Workshop
         </Text>
       </Page>
 
@@ -210,7 +215,9 @@ export function WorkshopPoster({
           {chapterLogoUrl ? (
             <Image src={chapterLogoUrl} style={{ height: 30, objectFit: "contain" }} />
           ) : (
-            <Text style={{ fontSize: 16, fontWeight: 700, color: RED }}>BNI DABBERS</Text>
+            <Text style={{ fontSize: 16, fontWeight: 700, color: RED }}>
+              {chapterName.toUpperCase()}
+            </Text>
           )}
           <Text
             style={{
@@ -395,7 +402,7 @@ export function WorkshopPoster({
             textAlign: "center",
           }}
         >
-          BNI Dabbers · Cheshire East · Growth Workshop
+          {chapterName} · Growth Workshop
         </Text>
       </Page>
     </Document>

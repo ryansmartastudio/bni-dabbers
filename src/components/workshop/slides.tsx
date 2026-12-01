@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import QRCode from "react-qr-code";
 import { NetworkWeb } from "@/components/workshop/network-web";
+import { useChapterName } from "@/components/workshop/teams-context";
 import { Odometer } from "@/components/workshop/odometer";
 import type { WorkshopConstants } from "@/lib/workshop/config";
 import {
@@ -26,6 +27,7 @@ export function NetworkSlide({
   revealed: number;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const chapterName = useChapterName();
   const p = projectNetwork(contacts, constants);
   const [liveMembers, setLiveMembers] = useState(p.membersToday);
 
@@ -48,7 +50,9 @@ export function NetworkSlide({
   return (
     <div className="workshop-slide">
       <div className="workshop-slide-left">
-        <p className="workshop-board-brand">BNI DABBERS · WHY WE GROW</p>
+        <p className="workshop-board-brand">
+          {chapterName ? `${chapterName.toUpperCase()} · ` : ""}WHY WE GROW
+        </p>
         <h2 className="workshop-slide-title">How today&rsquo;s list grows our network</h2>
 
         {steps.map((step, index) => {
@@ -154,13 +158,15 @@ export function MembersSlide({
   portalPassword: string | null;
 }) {
   const reduced = useReducedMotion() ?? false;
+  const chapterName = useChapterName();
   const { membersAfter, rows } = projectMemberValue(contacts, constants);
 
 
   return (
     <div className="workshop-members-slide">
       <p className="workshop-board-brand">
-        BNI DABBERS · WHAT OUR GROWTH MEANS FOR MEMBERS
+        {chapterName ? `${chapterName.toUpperCase()} · ` : ""}WHAT OUR GROWTH
+        MEANS FOR MEMBERS
       </p>
       <h2 className="workshop-members-title">
         With <span>{membersAfter}</span> members, every year we could see…
@@ -229,7 +235,7 @@ export function MembersSlide({
         animate={{ opacity: revealed > rows.length ? 1 : 0 }}
         transition={{ duration: reduced ? 0 : 0.4 }}
       >
-        <b>If we keep up our momentum.</b> Based on Dabbers PALMS for March to August
+        <b>If we keep up our momentum.</b> Based on the chapter&rsquo;s own PALMS
         2026: each member gave{" "}
         {constants.referralsGivenPerMemberMonth.toFixed(1)} referrals and received{" "}
         {constants.referralsReceivedPerMemberMonth.toFixed(1)} a month. TYFTB:{" "}
@@ -267,7 +273,7 @@ export function MembersSlide({
               Password: <b>{portalPassword}</b>
             </em>
           ) : (
-            <em>Harry has the password</em>
+            <em>Ask whoever is running the session for the password</em>
           )}
         </div>
       </motion.div>

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ChapterTeamsProvider } from "@/components/workshop/teams-context";
 import { WorkshopFooter } from "@/components/workshop/workshop-footer";
 import { getRequestChapterId } from "@/lib/chapter-request";
+import { getChapterBranding } from "@/lib/settings";
 import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
 import { getChapterTeams } from "@/lib/workshop/seats";
 
@@ -10,12 +11,7 @@ import { getChapterTeams } from "@/lib/workshop/seats";
  * response and serves a `Disallow: /` robots.txt on the subdomain; this adds
  * the meta tag so the page is self-describing wherever it is reached from.
  */
-export const metadata: Metadata = {
-  title: {
-    default: "Visitor workshop",
-    template: "%s · BNI Dabbers growth workshop",
-  },
-  description: "An interactive session for members of BNI Dabbers.",
+const base: Metadata = {
   robots: {
     index: false,
     follow: false,
@@ -27,20 +23,45 @@ export const metadata: Metadata = {
   twitter: undefined,
 };
 
+export async function generateMetadata(): Promise<Metadata> {
+  // Read per request: the title named one chapter, on every chapter's tab.
+  let name = "";
+  try {
+    name = (await getChapterBranding(await getRequestChapterId())).chapterName;
+  } catch {
+    name = "";
+  }
+  return {
+    ...base,
+    title: {
+      default: "Visitor workshop",
+      template: name ? `%s · ${name} growth workshop` : "%s · Growth workshop",
+    },
+    description: name
+      ? `An interactive session for members of ${name}.`
+      : "An interactive session for chapter members.",
+  };
+}
+
 export default async function WorkshopLayout({
   children,
 }: LayoutProps<"/workshop">) {
   // Fetched once for the whole night rather than per component. Seats do not
   // change mid-session, and every screen below needs them.
   const chapterId = await getRequestChapterId();
-  const [teams, powerTeams] = await Promise.all([
+  const [teams, powerTeams, branding] = await Promise.all([
     getChapterTeams(chapterId),
     chapterUsesPowerTeams(chapterId),
+    getChapterBranding(chapterId),
   ]);
 
   return (
     <div id="workshop-root" className="relative flex min-h-dvh flex-col bg-surface">
-      <ChapterTeamsProvider teams={teams} powerTeams={powerTeams}>
+      <ChapterTeamsProvider
+        teams={teams}
+        powerTeams={powerTeams}
+        chapterName={branding.chapterName}
+      >
         <div className="flex-1">{children}</div>
       </ChapterTeamsProvider>
       <WorkshopFooter />

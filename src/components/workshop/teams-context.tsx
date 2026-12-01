@@ -30,22 +30,40 @@ const ChapterTeamsContext = createContext<Team[]>(TEAMS);
  */
 const PowerTeamsContext = createContext<boolean>(true);
 
+/**
+ * The chapter's own name, for everything the room reads.
+ *
+ * Every screen on the night said "BNI Dabbers" in plain text. Harmless while
+ * there was one chapter; the first real second chapter saw another chapter's
+ * name on its own board, which is worse than saying nothing at all.
+ */
+const ChapterNameContext = createContext<string>("");
+
 export function ChapterTeamsProvider({
   teams,
   powerTeams = true,
+  chapterName = "",
   children,
 }: {
   teams: Team[];
   powerTeams?: boolean;
+  chapterName?: string;
   children: React.ReactNode;
 }) {
   return (
     <ChapterTeamsContext.Provider value={teams}>
       <PowerTeamsContext.Provider value={powerTeams}>
-        {children}
+        <ChapterNameContext.Provider value={chapterName}>
+          {children}
+        </ChapterNameContext.Provider>
       </PowerTeamsContext.Provider>
     </ChapterTeamsContext.Provider>
   );
+}
+
+/** The chapter's name, or "" if it could not be read. Never another one's. */
+export function useChapterName(): string {
+  return useContext(ChapterNameContext);
 }
 
 export function usePowerTeams(): boolean {

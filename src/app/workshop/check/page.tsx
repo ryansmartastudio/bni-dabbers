@@ -1,4 +1,5 @@
 import { AndroidNote, PickerCheck } from "@/components/workshop/picker-check";
+import { getRequestChapter } from "@/lib/chapter-request";
 import { IOS_VERSION_PATH, IPHONE_STEPS, WEB_ARROW } from "@/lib/workshop/picker-setup";
 
 export const dynamic = "force-dynamic";
@@ -14,10 +15,16 @@ export const metadata = {
  * some instructions, and putting a sign-in in front of a page whose whole job
  * is "do this before you arrive" would defeat it.
  */
-export default function WorkshopCheckPage() {
+export default async function WorkshopCheckPage() {
+  // Not required: this page is deliberately reachable without a chapter, and
+  // the instructions on it are the same for everybody.
+  const chapter = await getRequestChapter();
+
   return (
     <div className="mx-auto max-w-lg px-4 pb-20 pt-8 sm:px-6">
-      <p className="marketing-eyebrow">BNI Dabbers · Growth Workshop</p>
+      <p className="marketing-eyebrow">
+        {chapter ? `${chapter.name} · ` : ""}Growth Workshop
+      </p>
       <h1 className="mt-2 text-3xl font-bold tracking-[-0.02em] text-foreground">
         Can your phone share contacts?
       </h1>

@@ -8,6 +8,10 @@
  */
 import { execFileSync } from "node:child_process";
 import {
+  getWorkshopJoinUrl,
+  getWorkshopPortalUrl,
+} from "../src/lib/workshop";
+import {
   AUTH_ON_PLATFORM_DOMAIN,
   CHAPTER_SLUG_HEADER,
   PLATFORM_DOMAIN,
@@ -238,6 +242,23 @@ check("a port is stripped", normaliseHost("example.com:3000") === "example.com")
 check("case is lowered", normaliseHost("Example.COM") === "example.com");
 check("whitespace is trimmed", normaliseHost("  example.com  ") === "example.com");
 check("nothing stays nothing", normaliseHost(null) === "" && normaliseHost("") === "");
+
+console.log("\nThe links printed on the night");
+// Every one of these used to come from a single env value, so the QR code on
+// the board and the A4 poster on the wall sent every chapter's room to the
+// Dabbers workshop. The fourth bug of exactly this shape, so it gets a test.
+check("the join URL follows the chapter",
+  getWorkshopJoinUrl("saltline") === `https://saltline.${PLATFORM_DOMAIN}`,
+  getWorkshopJoinUrl("saltline"));
+check("and the portal with it",
+  getWorkshopPortalUrl("saltline") === `https://saltline.${PLATFORM_DOMAIN}/portal`,
+  getWorkshopPortalUrl("saltline"));
+check("two chapters never share one",
+  getWorkshopJoinUrl("saltline") !== getWorkshopJoinUrl(SITE_CHAPTER_SLUG));
+check("the site chapter keeps its old address, which is already on posters",
+  getWorkshopJoinUrl(SITE_CHAPTER_SLUG) ===
+    `https://${chapterWorkshopHost(SITE_CHAPTER_SLUG)}`,
+  getWorkshopJoinUrl(SITE_CHAPTER_SLUG));
 
 console.log("\nThe header the proxy sets");
 check("it is lowercase, as headers are compared",

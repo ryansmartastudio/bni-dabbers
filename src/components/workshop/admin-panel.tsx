@@ -19,6 +19,7 @@ import { type WorkshopConstants } from "@/lib/workshop/config";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
 import {
+  useChapterName,
   useChapterTeams,
   usePowerTeams,
 } from "@/components/workshop/teams-context";
@@ -92,6 +93,7 @@ export function AdminPanel({
   basePath,
   portalPassword,
 }: AdminPanelProps) {
+  const chapterName = useChapterName();
   const teams = useChapterTeams();
   const powerTeams = usePowerTeams();
   const { snapshot, secondsLeft } = useSnapshot(initial, POLL_MS);
@@ -170,7 +172,9 @@ export function AdminPanel({
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-      <p className="marketing-eyebrow">BNI Dabbers · Growth Workshop</p>
+      <p className="marketing-eyebrow">
+        {chapterName ? `${chapterName} · Growth Workshop` : "Growth Workshop"}
+      </p>
       <h1 className="mt-2 mb-5 text-3xl font-bold tracking-[-0.02em] text-foreground">
         Session controls
       </h1>
@@ -607,7 +611,7 @@ function RoundLengths({
 }
 
 const CONSTANT_FIELDS: Array<{ key: keyof WorkshopConstants; label: string; hint: string }> = [
-  { key: "membersToday", label: "Members today", hint: "Harry's plan says 34" },
+  { key: "membersToday", label: "Members today", hint: "From your Growth Plan" },
   { key: "visitorRate", label: "Visitor rate", hint: "0.25 = a quarter come along" },
   { key: "conversionRate", label: "Conversion rate", hint: "0.283 of visitors join" },
   { key: "referralsGivenPerMemberMonth", label: "Referrals given", hint: "per member per month" },
@@ -634,8 +638,8 @@ function Constants({
     <div className="mt-3 rounded-2xl border border-border bg-white p-5">
       <h3 className="text-base font-bold text-foreground">Closing slide numbers</h3>
       <p className="mt-1 text-sm text-muted">
-        These drive both closing slides. They come from Harry&rsquo;s Growth Plan and
-        deliberately differ from the live figures on bnidabbers.co.uk.
+        These drive both closing slides. They come from the chapter&rsquo;s Growth Plan
+        and deliberately differ from the chapter&rsquo;s live published figures.
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {CONSTANT_FIELDS.map((field) => (

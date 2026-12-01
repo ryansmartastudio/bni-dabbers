@@ -16,12 +16,18 @@
 /**
  * What the group is called in an invitation.
  *
- * Deliberately NOT chapterSettings.chapterName, which is "BNI Dabbers" and is
- * right everywhere else on the site. Harry's rule is that an invite names the
- * group and not BNI: the person receiving it has no idea what BNI is, and
- * "referral group" says what the room actually does.
+ * Deliberately NOT the chapter name as the site shows it. The rule is that an
+ * invite names the group and not BNI: the person receiving it has no idea what
+ * BNI is, and "referral group" says what the room actually does.
+ *
+ * Derived rather than stored, so a new chapter gets a sound invite name on the
+ * day it is created with nothing to fill in. For "BNI Dabbers" it produces
+ * exactly the string this was hardcoded to.
  */
-export const OUTREACH_GROUP_NAME = "Dabbers - The Business Referral Group";
+export function outreachGroupName(chapterName: string): string {
+  const bare = chapterName.replace(/^BNI\s+/i, "").trim();
+  return bare ? `${bare} - The Business Referral Group` : "The Business Referral Group";
+}
 
 /** LinkedIn's own limit on a connection note. It silently truncates. */
 export const LINKEDIN_NOTE_LIMIT = 300;
@@ -289,15 +295,17 @@ export const GRIP_STEPS = [
   },
 ] as const;
 
-/** Harry's rules for all templates, as they appear in his document. */
-export const MESSAGE_RULES = [
-  `Call the group ${OUTREACH_GROUP_NAME}. Don't mention BNI.`,
+/** The rules for all templates, as they appear in the chapter's document. */
+export function messageRules(groupName: string): readonly string[] {
+  return [
+  `Call the group ${groupName}. Don't mention BNI.`,
   "Call it a referral group, not a networking group.",
   "No long dashes in any message. They make messages read as AI-written.",
   "Don't mention the cost of visiting.",
   "Dates are written as Thursday 26th November, with no year.",
   "First approaches follow GRIP: grow, referrals, invite, place.",
-] as const;
+  ] as const;
+}
 
 export type Podcast = {
   episode: string;
