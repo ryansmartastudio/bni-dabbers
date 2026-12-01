@@ -2,22 +2,36 @@
  * Copy a finished workshop's contacts into the CRM pipeline.
  *
  * Usage:
- *   npm run crm:promote -- <sessionId>        # report only, writes nothing
- *   npm run crm:promote -- <sessionId> --go   # do it
+ *   npm run crm:promote -- <sessionId>                      # report only
+ *   npm run crm:promote -- <sessionId> --go                 # do it
+ *   npm run crm:promote -- <sessionId> --chapter=saltline --go
+ *
+ * Normally unnecessary now: the workshop admin panel has a button.
  *
  * Idempotent: running it again picks up only contacts added since.
  */
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../src/db";
 import { crmVisitors, workshopContacts, workshopSessions } from "../src/db/schema";
-import { getDefaultChapterId } from "../src/lib/chapters";
+import { getChapterBySlug, getSiteChapterId } from "../src/lib/chapters";
 import { promoteWorkshopSession } from "../src/lib/crm/visitors";
 
 const sessionId = process.argv[2];
 const go = process.argv.includes("--go");
 
 async function main() {
-  const chapterId = await getDefaultChapterId();
+  // The chapter, by slug. This read the deployment's default chapter, so the
+  // only chapter it could ever promote was the first one -- and it was the
+  // only way this had been done at all until the admin panel grew a button.
+  const slugArg = process.argv.find((arg) => arg.startsWith("--chapter="));
+  const slug = slugArg?.slice("--chapter=".length).trim();
+  const chapterId = slug
+    ? (await getChapterBySlug(slug))?.id
+    : await getSiteChapterId();
+  if (!chapterId) {
+    console.error(`No chapter at "${slug}".`);
+    process.exit(1);
+  }
 
   if (!sessionId) {
     const sessions = await db

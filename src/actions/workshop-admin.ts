@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { workshopContacts, workshopParticipants, workshopSessions } from "@/db/schema";
 import { requireAdminSecretFor } from "@/lib/workshop/admin";
+import { promoteWorkshopSession } from "@/lib/crm/visitors";
 import { ROUND_DURATIONS, type WorkshopConstants } from "@/lib/workshop/config";
 import { getLiveSession, resolveState, type WorkshopState } from "@/lib/workshop/session";
 
@@ -337,4 +338,41 @@ export async function deleteWorkshopSession(
   revalidatePath("/workshop/board");
   revalidatePath("/workshop");
   return { ok: true };
+}
+
+/**
+ * Send a finished session's contacts to the CRM, from the workshop panel.
+ *
+ * There was already a `promoteSession` action for the CRM, but nothing in
+ * any interface called it, so the only way this had ever been done was me
+ * running `npm run crm:promote` against the database by hand -- and that
+ * script read the deployment's default chapter, so it could not have done it
+ * for anybody but the first chapter anyway. For every other chapter the
+ * contacts simply sat in the workshop tables.
+ *
+ * Gated on the workshop secret rather than a CRM sign-in, because that is
+ * what whoever ran the night actually has in their hand: they are on the
+ * projector laptop with the admin link, not signed in as a member. The
+ * secret is already only valid for one chapter, and the chapter comes from
+ * the host, so this cannot reach another chapter's pipeline.
+ *
+ * Idempotent on the contact id, so pressing it twice after a late addition
+ * adds only what is new. The room's own record is never modified.
+ */
+export async function promoteSessionToCrm(
+  secret: string,
+  sessionId?: string,
+): Promise<Result & { added?: number; skipped?: number }> {
+  const chapterId = await requireWorkshopAdmin(secret);
+
+  // No id given means the one on screen: the panel's own live session.
+  const id = sessionId ?? (await getLiveSession(chapterId)).id;
+
+  try {
+    const summary = await promoteWorkshopSession(chapterId, id);
+    revalidatePath("/crm");
+    return { ok: true, added: summary.added, skipped: summary.skipped };
+  } catch {
+    return { ok: false, error: "Could not send those to the CRM." };
+  }
 }

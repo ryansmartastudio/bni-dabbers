@@ -15,10 +15,12 @@ import { db } from "../src/db";
 import {
   chapters,
   members,
+  crmVisitors,
   workshopContacts,
   workshopSessions,
 } from "../src/db/schema";
 import { getChapterBySlug } from "../src/lib/chapters";
+import { promoteWorkshopSession } from "../src/lib/crm/visitors";
 import { SITE_CHAPTER_SLUG } from "../src/lib/chapter-host";
 import { getBlockedNames } from "../src/lib/workshop/contacts";
 import {
@@ -65,7 +67,8 @@ async function realCounts(): Promise<string> {
     select (select count(*)::int from chapters) c,
            (select count(*)::int from members) m,
            (select count(*)::int from workshop_sessions) s,
-           (select count(*)::int from workshop_contacts) wc
+           (select count(*)::int from workshop_contacts) wc,
+           (select count(*)::int from crm_visitors) v
   `);
   const rows = (Array.isArray(result) ? result : (result as { rows: Row[] }).rows) as Row[];
   return JSON.stringify(rows[0]);
@@ -190,6 +193,52 @@ async function main() {
       submitterTeam: "pt",
       points: 1,
     });
+
+    console.log("\nSending a night's contacts to the CRM");
+    // Nothing in any interface called the promote action, so this had only
+    // ever been done by running a script against the database by hand -- and
+    // that script read the deployment's default chapter, so it could not
+    // have done it for anybody but the first one.
+    const sent = await promoteWorkshopSession(alpha, liveAlpha.id);
+    check("the contact lands in the pipeline", sent.added === 1,
+      JSON.stringify(sent));
+
+    const inAlpha = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(crmVisitors)
+      .where(eq(crmVisitors.chapterId, alpha));
+    check("in that chapter's pipeline", (inAlpha[0]?.n ?? 0) === 1,
+      String(inAlpha[0]?.n));
+
+    const inBravo = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(crmVisitors)
+      .where(eq(crmVisitors.chapterId, bravo));
+    check("and in nobody else's", (inBravo[0]?.n ?? 0) === 0,
+      String(inBravo[0]?.n));
+
+    // Pressing the button twice is the normal case: somebody adds a late
+    // name and presses it again.
+    const again = await promoteWorkshopSession(alpha, liveAlpha.id);
+    check("pressing it twice adds nothing", again.added === 0,
+      JSON.stringify(again));
+    const stillOne = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(crmVisitors)
+      .where(eq(crmVisitors.chapterId, alpha));
+    check("so the pipeline does not double", (stillOne[0]?.n ?? 0) === 1,
+      String(stillOne[0]?.n));
+
+    // The secret is one chapter's, and so is the session it can reach.
+    const crossed = await promoteWorkshopSession(bravo, liveAlpha.id);
+    check("another chapter cannot promote this session", crossed.added === 0,
+      JSON.stringify(crossed));
+    const bravoAfter = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(crmVisitors)
+      .where(eq(crmVisitors.chapterId, bravo));
+    check("and gains nothing by trying", (bravoAfter[0]?.n ?? 0) === 0,
+      String(bravoAfter[0]?.n));
 
     const alphaSessions = await listWorkshopSessions(alpha);
     const bravoSessions = await listWorkshopSessions(bravo);

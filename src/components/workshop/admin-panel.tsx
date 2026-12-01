@@ -6,6 +6,7 @@ import {
   deleteAllWorkshopData,
   endRoundEarly,
   endWorkshopSession,
+  promoteSessionToCrm,
   resetWorkshop,
   setPortalPassword,
   setWorkshopState,
@@ -328,9 +329,12 @@ export function AdminPanel({
             Session ended — {justEnded} {justEnded === 1 ? "contact" : "contacts"} saved.
           </p>
           <p className="mt-1 text-sm text-muted">
-            Take the export before starting a new one. Previous runs stay available either
-            way.
+            Send them to the CRM so the chapter can work the follow-up. Previous
+            runs stay available either way.
           </p>
+          <div className="mt-3">
+            <SendToCrm secret={secret} disabled={isPending} />
+          </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <Link
               href={`${basePath}/admin/${secret}/export`}
@@ -444,7 +448,8 @@ export function AdminPanel({
         title="After the session"
         hint="The export has a sheet per round and a totals sheet showing who added each contact."
       >
-        <div className="grid gap-2 sm:grid-cols-2">
+        <SendToCrm secret={secret} disabled={isPending} />
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
           <AdminButton
             label="Download the export (.xlsx)"
             href={`${basePath}/admin/${secret}/export`}
@@ -634,6 +639,66 @@ function RoundLengths({
           Save
         </button>
       </div>
+    </div>
+  );
+}
+
+
+/**
+ * The one button that was missing.
+ *
+ * Until now the contacts a room spent the night collecting stayed in the
+ * workshop tables, and the only way to move them was a command run against
+ * the database by hand -- which, as written, could only ever have done it
+ * for the first chapter. Everyone else's night ended in a spreadsheet.
+ *
+ * Says what happened in counts rather than "done", because pressing it twice
+ * is the normal case: somebody adds a late name, presses it again, and the
+ * useful answer is "1 added, 23 already there" rather than silence.
+ */
+function SendToCrm({ secret, disabled }: { secret: string; disabled: boolean }) {
+  const [state, setState] = useState<
+    { kind: "idle" } | { kind: "busy" } | { kind: "done"; text: string } | { kind: "error"; text: string }
+  >({ kind: "idle" });
+
+  return (
+    <div>
+      <button
+        type="button"
+        disabled={disabled || state.kind === "busy"}
+        onClick={async () => {
+          setState({ kind: "busy" });
+          const result = await promoteSessionToCrm(secret);
+          if (!result.ok) {
+            setState({ kind: "error", text: result.error ?? "That did not work." });
+            return;
+          }
+          const added = result.added ?? 0;
+          const skipped = result.skipped ?? 0;
+          setState({
+            kind: "done",
+            text:
+              added === 0 && skipped > 0
+                ? `Already there — all ${skipped} are in the CRM.`
+                : `${added} sent to the CRM${skipped > 0 ? `, ${skipped} already there` : ""}.`,
+          });
+        }}
+        className="w-full rounded-lg bg-bni px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
+      >
+        {state.kind === "busy" ? "Sending" : "Send the contacts to the CRM"}
+      </button>
+      {state.kind === "done" ? (
+        <p className="mt-1.5 text-sm font-semibold text-foreground">{state.text}</p>
+      ) : state.kind === "error" ? (
+        <p role="alert" className="mt-1.5 text-sm font-semibold text-bni">
+          {state.text}
+        </p>
+      ) : (
+        <p className="mt-1.5 text-xs text-muted">
+          Each contact lands on the owner who added it. Safe to press twice —
+          it only ever adds what is new.
+        </p>
+      )}
     </div>
   );
 }

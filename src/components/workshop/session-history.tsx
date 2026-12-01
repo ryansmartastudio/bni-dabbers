@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CopyPortalLink } from "@/components/workshop/copy-portal-link";
 import { DeleteSessionButton } from "@/components/workshop/delete-session-button";
+import { SendToCrmButton } from "@/components/workshop/send-to-crm-button";
 import type { ArchivedSession } from "@/lib/workshop/session";
 
 const STATE_LABEL: Record<string, string> = {
@@ -107,6 +108,11 @@ export function SessionHistory({
               >
                 Download export
               </Link>
+              <SendToCrmButton
+                secret={secret}
+                sessionId={session.id}
+                contacts={session.contacts}
+              />
               {session.contacts > 0 ? (
                 <>
                   <Link
