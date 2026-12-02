@@ -188,7 +188,14 @@ body:has(#workshop-root) > footer {
  * may not be signed in, and they keep the ordinary site chrome.
  */
 body:has(#crm-root) > header,
-body:has(#crm-root) > footer {
+body:has(#crm-root) > footer,
+/* Sign-in and sign-up on a CRM host. They sit outside both app shells --
+   Clerk routes them, and they have to work for somebody with no account --
+   so they were rendering the marketing site's header and footer, which
+   belong to one particular chapter. A Saltline member following the welcome
+   email's button landed on a page headed BNI Dabbers. */
+body:has(#crm-auth) > header,
+body:has(#crm-auth) > footer {
   display: none;
 }
 

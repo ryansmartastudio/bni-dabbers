@@ -1,6 +1,10 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { CHAPTER_SLUG_HEADER, SITE_CHAPTER_SLUG } from "@/lib/chapter-host";
+import {
+  CHAPTER_AREA_HEADER,
+  CHAPTER_SLUG_HEADER,
+  SITE_CHAPTER_SLUG,
+} from "@/lib/chapter-host";
 import { getChapterBySlug } from "@/lib/chapters";
 import type { Chapter } from "@/db/schema";
 
@@ -40,4 +44,22 @@ export async function requireRequestChapter(): Promise<Chapter> {
 
 export async function getRequestChapterId(): Promise<string> {
   return (await requireRequestChapter()).id;
+}
+
+/**
+ * Which half of the product this request's host asked for.
+ *
+ * Needed by the pages that sit OUTSIDE both app shells and are reachable from
+ * either: sign-in and sign-up. On the marketing host they are part of that
+ * site and should look like it. On a chapter's CRM host they are the front
+ * door to that chapter's pipeline, and looking like the marketing site means
+ * looking like a DIFFERENT CHAPTER -- which is what was happening, header,
+ * footer, venue and all, on the page the welcome email sends people to.
+ *
+ * "site" when the header is missing, which is the marketing site and how
+ * every one of these pages behaved before chapters existed.
+ */
+export async function getRequestArea(): Promise<"crm" | "workshop" | "site"> {
+  const area = (await headers()).get(CHAPTER_AREA_HEADER)?.trim();
+  return area === "crm" || area === "workshop" ? area : "site";
 }
