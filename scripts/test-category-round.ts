@@ -62,6 +62,7 @@ import {
   isSameTrade,
   tradeHolder,
   tradeKey,
+  withoutHeldTrades,
   type MemberTrade,
 } from "../src/lib/workshop/member-trades";
 import { getChapterTrades } from "../src/lib/workshop/roster";
@@ -307,11 +308,27 @@ async function main() {
     { trade: "Web Designer", member: "Bex Widdowson" },
     { trade: "Solicitor", member: "Jez Touch" },
   ];
-  check("and the holder is named, because that is worth knowing in a room",
+  check("the holder is found",
     tradeHolder(held, "Web design") === "Bex Widdowson",
     String(tradeHolder(held, "Web design")));
   check("while a specialism is still free",
     tradeHolder(held, "Probate solicitor") === null);
+
+  // Gone from the list, not greyed in it: a member scrolling for something to
+  // ask for should be reading things that are on offer.
+  const offered = withoutHeldTrades(allBniCategories(), held);
+  check("a trade a member holds is not in the list at all",
+    !offered.includes("Web design"),
+    offered.filter((name) => name.startsWith("Web")).join(", "));
+  check("but its specialisms still are",
+    offered.includes("Probate solicitor") &&
+      offered.includes("Conveyancing solicitor"));
+  check("and everything else survives",
+    offered.length === allBniCategories().length - 1,
+    `${offered.length} of ${allBniCategories().length}`);
+  check("a chapter with nothing recorded is offered the whole list",
+    withoutHeldTrades(allBniCategories(), []).length ===
+      allBniCategories().length);
 
   console.log("\nTaking a seat back off the board");
   check("allowed while the room is still naming them",
@@ -467,8 +484,10 @@ async function main() {
         addedBy: "Dan Tester",
       });
       check("a trade a member already sits in is refused", !sitting.ok);
-      check("and the room is told who has it, not just no",
-        !sitting.ok && sitting.error.includes("Bex Widdowson"),
+      // The list hides what the chapter already holds rather than announcing
+      // who holds it, so the refusal must not name them either.
+      check("without naming the member, as the list does not either",
+        !sitting.ok && !sitting.error.includes("Bex Widdowson"),
         !sitting.ok ? sitting.error : "");
 
       const specialism = await addSessionSeat({

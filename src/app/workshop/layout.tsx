@@ -66,8 +66,12 @@ export default async function WorkshopLayout({
         chapterName={branding.chapterName}
       >
         <div className="flex-1">{children}</div>
+        {/* Inside the provider, not after it. The footer reads the chapter's
+            name from context, and outside it the hook returned the default --
+            so every chapter's footer said "Growth workshop" while the header
+            two inches above it said the chapter's name. */}
+        <WorkshopFooter />
       </ChapterTeamsProvider>
-      <WorkshopFooter />
     </div>
   );
 }

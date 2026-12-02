@@ -37,6 +37,7 @@ import {
 import { BNI_CATEGORIES, allBniCategories } from "@/lib/workshop/bni-categories";
 import {
   tradeHolder,
+  withoutHeldTrades,
   type MemberTrade,
 } from "@/lib/workshop/member-trades";
 import { normaliseText } from "@/lib/workshop/normalise";
@@ -629,25 +630,27 @@ function CategoryStep({
   const matches = (name: string) =>
     query === "" || normaliseText(name).includes(query);
 
+  // A trade one of the chapter's own members sits in is not one the room can
+  // ask for -- BNI gives a classification to one member -- so it is taken out
+  // of the list rather than shown as unavailable. A member scrolling for
+  // something to ask for should be reading things that are on offer, and what
+  // the chapter already has is not news to the people in it.
+  const offer = (names: readonly string[]) =>
+    withoutHeldTrades(names, memberTrades).filter(matches);
+
   const groups = seatCategories
     ? BNI_CATEGORIES.map((group) => ({
         heading: teams.find((team) => team.id === group.teamId)?.name ?? "",
-        categories: group.categories.filter(matches),
+        categories: offer(group.categories),
       })).filter((group) => group.categories.length > 0)
-    : [{ heading: "", categories: allBniCategories().filter(matches) }];
+    : [{ heading: "", categories: offer(allBniCategories()) }];
 
-  // A trade one of the chapter's own members sits in is not one the room can
-  // ask for: BNI gives a classification to one member, so putting it up as an
-  // open seat would send thirty people looking for somebody to fill a seat
-  // that is filled. Named rather than hidden, because "that's Bex" is a
-  // useful thing to learn in a room.
-  const holderOf = (name: string) => tradeHolder(memberTrades, name);
-
-  const typedHolder = typed.trim().length >= 2 ? holderOf(typed) : null;
+  const typedHeld =
+    typed.trim().length >= 2 && tradeHolder(memberTrades, typed) !== null;
   const typedOnBoard =
     typed.trim().length >= 2 && taken.has(normaliseText(typed));
   const typedIsNew =
-    typed.trim().length >= 2 && !typedOnBoard && typedHolder === null;
+    typed.trim().length >= 2 && !typedOnBoard && !typedHeld;
 
   return (
     <div>
@@ -713,9 +716,9 @@ function CategoryStep({
         {/* Say why rather than just going dead. A button that stops working
             with no reason reads as the app being broken, and this is the one
             place somebody can type a trade the chapter cannot have. */}
-        {typedHolder ? (
+        {typedHeld ? (
           <p className="mt-2 text-xs font-semibold text-[#A51A26]">
-            {typedHolder} has that one — a chapter can only have one of each.
+            The chapter already has that one covered.
           </p>
         ) : typedOnBoard ? (
           <p className="mt-2 text-xs font-semibold text-ink-muted">
@@ -751,8 +754,7 @@ function CategoryStep({
               ) : null}
               <div className="grid grid-cols-2 gap-2">
                 {group.categories.map((name) => {
-                  const holder = holderOf(name);
-                  const already = holder !== null || taken.has(normaliseText(name));
+                  const already = taken.has(normaliseText(name));
                   return (
                     <motion.button
                       key={name}
@@ -767,11 +769,7 @@ function CategoryStep({
                       }`}
                     >
                       {name}
-                      {holder ? (
-                        <span className="mt-0.5 block truncate text-[11px] font-semibold text-ink-muted">
-                          {holder} has this
-                        </span>
-                      ) : already ? (
+                      {already ? (
                         <span className="mt-0.5 block text-[11px] font-semibold text-ink-muted">
                           On the board
                         </span>

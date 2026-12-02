@@ -146,14 +146,15 @@ export async function addSessionSeat(input: {
   const name = known?.name ?? cleaned;
   const key = normaliseText(name);
 
-  // Checked before anything else about the board, because this is the
-  // refusal with a reason: a chapter with a web designer in it cannot ask for
-  // a web designer, and the useful thing to say is who has it.
-  const holder = tradeHolder(input.memberTrades, name);
-  if (holder) {
+  // The phone takes these out of the list it offers, so this is the other
+  // half of the same rule: the box beside that list will take anything, and a
+  // chapter with a web designer in it cannot ask for a web designer. The
+  // member who holds it is deliberately not named -- the list hides them
+  // rather than announcing them, and the refusal should read the same way.
+  if (tradeHolder(input.memberTrades, name)) {
     return {
       ok: false,
-      error: `${name} is taken \u2014 that's ${holder}. A chapter can only have one.`,
+      error: `The chapter already has ${name} covered.`,
     };
   }
 

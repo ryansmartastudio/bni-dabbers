@@ -157,3 +157,27 @@ export function tradeHolder(
   if (key === "") return null;
   return trades.find((held) => tradeKey(held.trade) === key)?.member ?? null;
 }
+
+/**
+ * The list with the chapter's filled seats taken out of it.
+ *
+ * Gone, not greyed. Naming the member who holds a trade was a nice idea in a
+ * room where everybody knows everybody, but it turns the list into a roster:
+ * a member scrolling for something to ask for has to read past a dozen
+ * entries that are not on offer, and the point of the list is the things
+ * that ARE. What a chapter already has is not news to the people in it.
+ *
+ * Seats already on the board stay visible and greyed, which is a different
+ * thing -- those are tonight's work, and seeing one is how somebody knows
+ * not to type it again.
+ */
+export function withoutHeldTrades(
+  names: readonly string[],
+  trades: readonly MemberTrade[],
+): string[] {
+  if (trades.length === 0) return [...names];
+  const held = new Set(
+    trades.map((trade) => tradeKey(trade.trade)).filter((key) => key !== ""),
+  );
+  return names.filter((name) => !held.has(tradeKey(name)));
+}

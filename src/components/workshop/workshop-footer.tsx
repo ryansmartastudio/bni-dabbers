@@ -11,6 +11,13 @@ import { useChapterName } from "@/components/workshop/teams-context";
 /**
  * Workshop footer. Deliberately quiet — a single line of chapter context and a
  * light-touch build credit, so it never competes with the session itself.
+ *
+ * The credit used to end "sorry, the web design seat is taken", which was a
+ * good joke in exactly one room. Everywhere else it reads as a statement
+ * about that chapter's seats -- and it is wrong, because whether a chapter
+ * has a web designer is nothing to do with who built this. What survives is
+ * the credential rather than the gag: Dabbers' web designer built it, which
+ * is true on every chapter's screen and is the useful half anyway.
  */
 export function WorkshopFooter() {
   const chapterName = useChapterName();
@@ -19,7 +26,7 @@ export function WorkshopFooter() {
       <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-6 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p>{chapterName || "Growth workshop"}</p>
         <p>
-          Made real by{" "}
+          Made by{" "}
           <Link
             href="https://www.smartastudio.com"
             target="_blank"
@@ -28,7 +35,7 @@ export function WorkshopFooter() {
           >
             Smartastudio
           </Link>{" "}
-          — sorry, the web design seat is taken.
+          — Dabbers&rsquo; web designer.
         </p>
       </div>
     </footer>
