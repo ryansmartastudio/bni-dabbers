@@ -7,6 +7,7 @@ import { formatTyfcbHeadline, isTyfcbDisplayEnabled } from "@/lib/tyfcb";
 import {
   outreachGroupName,
   seatKey,
+  shortChapterName,
   type ChapterMessageFacts,
 } from "@/lib/workshop/toolkit";
 
@@ -32,6 +33,7 @@ export async function getChapterMessageFacts(
 
   return {
     groupName: outreachGroupName(settings.chapterName),
+    shortName: shortChapterName(settings.chapterName),
     venue: settings.venueName,
     meetingDay: settings.meetingDay,
     meetingStart: settings.meetingStart,

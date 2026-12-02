@@ -22,13 +22,21 @@ import {
  * figures and nothing live replaces them. The head count and the referral
  * total are the live ones, so this page cannot contradict the figures three
  * sections above it.
+ *
+ * The heading names the chapter rather than saying "Dabbers", which is what
+ * it said on every chapter's screen. Of all the places to find somebody
+ * else's name, the panel that tells you what YOUR pipeline is worth is about
+ * the worst.
  */
 export function WhatItIsWorth({
   constants,
   pipelineCount,
+  chapterName,
 }: {
   constants: WorkshopConstants;
   pipelineCount: number;
+  /** The chapter's own short name. "" falls back to something true anywhere. */
+  chapterName: string;
 }) {
   const [contacts, setContacts] = useState<number>(pipelineCount);
   const network = projectNetwork(contacts, constants);
@@ -38,7 +46,9 @@ export function WhatItIsWorth({
   return (
     <section className="rounded-2xl border border-border bg-white p-4">
       <h2 className="text-[13px] font-bold uppercase tracking-[0.06em] text-ink-muted">
-        What this means for Dabbers
+        {chapterName
+          ? `What this means for ${chapterName}`
+          : "What this means for the chapter"}
       </h2>
       <p className="mt-1 text-xs leading-relaxed text-muted">
         The sums from the workshop, run against the pipeline as it stands

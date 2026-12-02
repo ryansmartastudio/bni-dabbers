@@ -37,6 +37,12 @@ import { getChapterTeams } from "../src/lib/workshop/seats";
 import { getChapterSettingsFor } from "../src/lib/settings";
 import { chapterUsesPowerTeams } from "../src/lib/workshop/power-teams";
 import { getBoardOptions } from "../src/lib/workshop/board-options";
+import { detailsProblem } from "../src/lib/chapter-details";
+import {
+  getChapterDetails,
+  updateChapterDetails,
+} from "../src/lib/platform/chapter-details";
+import { shortChapterName } from "../src/lib/workshop/toolkit";
 import {
   assignSeatsToTeams,
   readSeatList,
@@ -184,6 +190,16 @@ async function main() {
   })).ok);
   check("and none of them left a chapter behind",
     (await listChapters()).length === chaptersBefore);
+
+  console.log("\nWhat a chapter calls itself");
+  // "What this means for Dabbers" was on every chapter's own CRM page.
+  check("the BNI prefix comes off for a heading members read",
+    shortChapterName("BNI Dabbers") === "Dabbers" &&
+      shortChapterName("BNI Saltline") === "Saltline");
+  check("and a chapter that does not use the prefix keeps its name",
+    shortChapterName("Saltline") === "Saltline");
+  check("an empty name stays empty rather than becoming a stray prefix",
+    shortChapterName("") === "");
 
   console.log("\nCreating one properly");
   const slug = `zz-platform-${Date.now()}`;
@@ -400,6 +416,67 @@ async function main() {
     const renamed = (await listChapters()).find((row) => row.slug === slug);
     check("the chapter list shows the new name",
       renamed?.name === "Renamed Chapter", String(renamed?.name));
+
+    // ---- What a chapter's own admins may change ------------------------
+    // Until now this was two screens and neither reached most of the people
+    // who need it: the platform area, which only Ryan and Harry can open, and
+    // the website's settings screen, which belongs to one chapter because it
+    // IS that chapter's website. A chapter that moved venue had to ask.
+    console.log("\nA chapter's own admins changing where it meets");
+    const details = await getChapterDetails(created.chapterId);
+    check("they are read back as they stand",
+      details.venueName === "A Different Hall" && details.meetingDay === "Friday",
+      JSON.stringify(details));
+
+    const moved = await updateChapterDetails(created.chapterId, {
+      ...details,
+      name: "Moved Chapter",
+      venueName: "The New Hotel",
+      venueAddress: "2 New Road",
+      meetingDay: "tuesday",
+      meetingStart: "07:00",
+      meetingEnd: "08:30",
+      websiteUrl: "https://example.co.uk",
+    });
+    check("the move saves", moved.ok, moved.ok ? "" : moved.error);
+
+    const movedSettings = await getChapterSettingsFor(created.chapterId);
+    check("the venue moved", movedSettings.venueName === "The New Hotel");
+    // Stored in the spelling the date maths expects whatever case it arrived
+    // in, because every invitation works the meeting date out from this word.
+    check("the day is stored so the date maths can read it",
+      movedSettings.meetingDay === "Tuesday", movedSettings.meetingDay);
+    check("and the chapter row's name moves with it",
+      (await listChapters()).find((row) => row.slug === slug)?.name ===
+        "Moved Chapter");
+
+    // The night's shape, the figures and the seats are deliberately out of
+    // reach here: they change what the board and the closing slides say.
+    check("the open seats are untouched by a details save",
+      (await getChapterTeams(created.chapterId))
+        .find((t) => t.id === "pt")?.seats.join("|") === "Thatcher|Stonemason");
+    check("so are the chapter's figures",
+      Number((await getChapterSettingsFor(created.chapterId)).visitorRate) === 0.9);
+    check("and so is how its night runs",
+      (await getBoardOptions(created.chapterId)).powerTeams === false);
+
+    console.log("\nAnd what it refuses");
+    const bad = (patch: Partial<typeof details>) =>
+      detailsProblem({ ...details, ...patch });
+    check("a chapter with no name", bad({ name: "  " }) !== null);
+    check("a venue nobody can look for", bad({ venueName: "" }) !== null);
+    // "Thurs" would quietly empty the date out of six invite templates.
+    check("a day the date maths cannot parse",
+      bad({ meetingDay: "Thurs" }) !== null, String(bad({ meetingDay: "Thurs" })));
+    check("a time that is not a time", bad({ meetingStart: "quarter to 7" }) !== null);
+    check("a meeting that ends before it starts",
+      bad({ meetingStart: "08:30", meetingEnd: "06:45" }) !== null);
+    check("and a website that is not a URL",
+      bad({ websiteUrl: "bnidabbers" }) !== null);
+    check("but a blank website is fine, because it is optional",
+      bad({ websiteUrl: "" }) === null);
+    check("and a day in any case is fine",
+      bad({ meetingDay: "WEDNESDAY" }) === null);
 
     console.log("\nOpen seats as one list, for a chapter that does not group");
     // A chapter entering a flat list should not have to file its own seats

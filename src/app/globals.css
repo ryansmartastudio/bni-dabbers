@@ -647,11 +647,63 @@ body:has(#workshop-root) {
   animation: workshop-pulse 1.6s ease-in-out infinite;
 }
 
+/* The way back in, on every slide where there is still something to join.
+
+   It used to live only on the lobby, which assumed everybody arrives at the
+   start and stays. They do not: phones lock, browsers drop the tab, somebody
+   walks in late -- and then they ask the person next to them for the link,
+   which means two people have stopped doing the round. Small and in the
+   corner, above the overlay, so it is on the categories round and both
+   pauses as well as the rounds themselves.
+
+   Not on the closing slides: nothing can be added by then, and that screen
+   has the portal's address on it, which is the right link at that point. */
+.workshop-board-rejoin {
+  position: absolute;
+  right: 2.4cqi;
+  bottom: 1.4cqi;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 1cqi;
+  padding: 0.7cqi 1.1cqi;
+  background: #ffffff;
+  border: 0.2cqi solid var(--color-border);
+  border-radius: 1cqi;
+}
+
+.workshop-board-rejoin-code {
+  display: block;
+  width: 6cqi;
+  height: 6cqi;
+  flex: none;
+}
+
+.workshop-board-rejoin-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1cqi;
+  min-width: 0;
+}
+
+.workshop-board-rejoin-text b {
+  font-size: 1.25cqi;
+  font-weight: 800;
+  color: var(--color-text-primary);
+}
+
+.workshop-board-rejoin-text span {
+  font-size: 1cqi;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
 .workshop-board-ticker {
   display: flex;
   gap: 0.8cqi;
   align-items: center;
-  padding: 0.6cqi 2.4cqi 1.1cqi;
+  /* Room on the right for the rejoin code, which sits over this corner. */
+  padding: 0.6cqi 24cqi 1.1cqi 2.4cqi;
   overflow: hidden;
   white-space: nowrap;
   flex: none;

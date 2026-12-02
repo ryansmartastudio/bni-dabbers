@@ -185,6 +185,16 @@ export function Board({
   // kind of thing a room notices.
   const roundLabel = boardStageLabel(snapshot.state, shape);
 
+  // Anywhere a phone could still be used. Not the lobby, which already has a
+  // QR the size of a dinner plate, and not the closing slides, where nothing
+  // more can be added and the portal's address is the link that matters.
+  const canStillJoin =
+    snapshot.state === "categories" ||
+    snapshot.state === "seatsReady" ||
+    snapshot.state === "round1" ||
+    snapshot.state === "break" ||
+    snapshot.state === "round2";
+
   // Waiting and the pauses show the length of the round they are about to
   // start, so the room can see what it is in for. Which round that is
   // depends on the chapter's shape.
@@ -371,6 +381,11 @@ export function Board({
           ))}
         </AnimatePresence>
       </div>
+
+      {/* The way back in, on every slide where there is still something to
+          join. Rendered after the overlay and above it, so it survives the
+          pauses -- which is when somebody actually asks for the link. */}
+      {canStillJoin ? <RejoinCode joinUrl={joinUrl} /> : null}
 
       <BoardOverlay snapshot={snapshot} joinUrl={joinUrl} reduced={reduced} />
 
@@ -611,6 +626,36 @@ function BoardOverlay({
         </>
       ) : null}
     </motion.div>
+  );
+}
+
+
+/**
+ * A small QR in the corner, for anybody who needs to get back in.
+ *
+ * The lobby's QR assumes everybody arrives at the start and stays. They do
+ * not: phones lock, tabs get dropped, people walk in late. What happened
+ * then was somebody asking their neighbour for the link, which takes two
+ * people out of the round rather than one.
+ *
+ * Small on purpose. It has to be scannable from a seat without competing
+ * with the thing the room is supposed to be looking at.
+ */
+function RejoinCode({ joinUrl }: { joinUrl: string }) {
+  return (
+    <div className="workshop-board-rejoin">
+      <span className="workshop-board-rejoin-code">
+        <QRCode
+          value={joinUrl}
+          size={192}
+          style={{ width: "100%", height: "100%" }}
+        />
+      </span>
+      <span className="workshop-board-rejoin-text">
+        <b>Scan to join</b>
+        <span>{joinUrl.replace("https://", "")}</span>
+      </span>
+    </div>
   );
 }
 

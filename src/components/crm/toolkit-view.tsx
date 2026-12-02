@@ -87,6 +87,7 @@ export function ToolkitView({ meName, facts, projections }: Props) {
           <WhatItIsWorth
             constants={projections.constants}
             pipelineCount={projections.pipelineCount}
+            chapterName={facts.shortName}
           />
         </div>
 

@@ -28,7 +28,7 @@ export const metadata: Metadata = {
  * a member. They live in their own segment.
  */
 export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
-  const { member, role } = await requireChapterMember();
+  const { member, role, platformAdmin } = await requireChapterMember();
   const [counts, settings] = await Promise.all([
     countPipeline(member.chapterId, member.id),
     getChapterSettingsFor(member.chapterId),
@@ -40,7 +40,12 @@ export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
         meName={`${member.firstName} ${member.lastName}`.trim()}
         chapterName={settings.chapterName}
         counts={counts}
-        isAdmin={role === "admin"}
+        // A platform admin administers every chapter, so the admin links
+        // belong to them too. Their Clerk role is about one chapter's website
+        // and says nothing about the chapter whose address this is -- which
+        // meant Harry could open /crm/reports by URL but could not see a link
+        // to it.
+        isAdmin={role === "admin" || platformAdmin}
         isSiteChapter={member.chapterId === (await getSiteChapterId())}
       />
       {/* min-h-0 is load-bearing below `lg`, where #crm-root is a COLUMN:

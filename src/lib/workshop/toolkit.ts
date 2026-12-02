@@ -29,6 +29,18 @@ export function outreachGroupName(chapterName: string): string {
   return bare ? `${bare} - The Business Referral Group` : "The Business Referral Group";
 }
 
+/**
+ * What the chapter calls itself, for the members' own screens.
+ *
+ * "Dabbers", not "BNI Dabbers" and not the outreach name above: this is the
+ * word members use between themselves, so it is what belongs in a heading
+ * they read. The same "BNI " strip, because the two questions share an
+ * answer and two strips would drift.
+ */
+export function shortChapterName(chapterName: string): string {
+  return chapterName.replace(/^BNI\s+/i, "").trim();
+}
+
 /** LinkedIn's own limit on a connection note. It silently truncates. */
 export const LINKEDIN_NOTE_LIMIT = 300;
 
@@ -152,6 +164,8 @@ Best,
 export type ChapterMessageFacts = {
   /** "Dabbers - The Business Referral Group". */
   groupName: string;
+  /** "Dabbers" -- what the chapter calls itself on its own screens. */
+  shortName: string;
   /** "Crewe Hall Hotel & Spa". */
   venue: string;
   /** "Thursday". */

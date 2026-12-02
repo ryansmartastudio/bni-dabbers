@@ -8,6 +8,29 @@ const DAY_INDEX: Record<string, number> = {
   saturday: 6,
 };
 
+/**
+ * The seven, in the spelling everything else here expects.
+ *
+ * Exported because the meeting day is now typed in by chapter admins, and a
+ * day this file cannot parse is not a cosmetic mistake: every invite template
+ * says "come along on {{MeetingDate}}", and an unparseable day turns that
+ * into "the next Thurs" or drops the date out of the message altogether.
+ */
+export const MEETING_DAYS = [
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+  "Sunday",
+] as const;
+
+/** Is this a day the meeting-date maths can actually work with? */
+export function isMeetingDay(value: string): boolean {
+  return value.trim().toLowerCase() in DAY_INDEX;
+}
+
 export function getNextMeetingDate(meetingDay: string, from = new Date()) {
   const target = DAY_INDEX[meetingDay.toLowerCase()];
   if (target === undefined) return null;

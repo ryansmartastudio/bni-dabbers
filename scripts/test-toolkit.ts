@@ -13,6 +13,7 @@ import {
   ordinalSuffix,
 } from "../src/lib/meeting-date";
 import {
+  shortChapterName,
   GRIP_STEPS,
   INVITE_TIPS,
   LINKEDIN_NOTE_LIMIT,
@@ -36,6 +37,7 @@ function check(label: string, ok: boolean, detail = "") {
 
 const facts: ChapterMessageFacts = {
   groupName: outreachGroupName("BNI Dabbers"),
+  shortName: shortChapterName("BNI Dabbers"),
   venue: "Crewe Hall Hotel & Spa",
   meetingDay: "Thursday",
   meetingStart: "06:45",

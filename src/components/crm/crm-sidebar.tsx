@@ -206,6 +206,21 @@ export function CrmSidebar({
           >
             Member access
           </Link>
+          {/* Venue, day and times. Every chapter needs this: the website's
+              own settings screen can only ever edit one chapter's, because
+              it IS that chapter's website. */}
+          <Link
+            href="/crm/chapter"
+            onClick={close}
+            aria-current={pathname === "/crm/chapter" ? "page" : undefined}
+            className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${
+              pathname === "/crm/chapter"
+                ? "bg-bni text-white"
+                : "text-foreground hover:bg-surface-muted"
+            }`}
+          >
+            Chapter details
+          </Link>
         </>
       ) : null}
 
