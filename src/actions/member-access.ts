@@ -85,6 +85,7 @@ async function sendMemberInviteEmail(
     subject,
     html,
     text,
+    fromName: settings.chapterName,
   });
 }
 

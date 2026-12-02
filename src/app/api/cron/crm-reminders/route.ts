@@ -110,8 +110,9 @@ export async function GET(request: Request) {
       }
 
       const { reminderId, token } = await recordReminder(item, now);
+      const chapterSettings = await settingsFor(item.chapterId);
       const email = buildCrmReminderEmail({
-        settings: await settingsFor(item.chapterId),
+        settings: chapterSettings,
         memberFirstName: item.memberFirstName,
         visitorName: item.visitorName,
         visitorCompany: item.visitorCompany,
@@ -126,6 +127,9 @@ export async function GET(request: Request) {
         subject: email.subject,
         html: email.html,
         text: email.text,
+        // Their own chapter on the From line. A nudge about a visitor in
+        // Saltline's pipeline should not arrive signed by another chapter.
+        fromName: chapterSettings.chapterName,
       });
 
       await markReminderSent(reminderId, item, now);

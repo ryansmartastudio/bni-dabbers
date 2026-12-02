@@ -15,6 +15,10 @@ import { db } from "../src/db";
 import { chapters, members } from "../src/db/schema";
 import { buildCrmWelcomeEmail } from "../src/lib/email/crm-welcome-email";
 import {
+  chapterFromEmail,
+  getResendFromAddress,
+} from "../src/lib/email/resend";
+import {
   listWelcomeRecipients,
   sendWelcomeEmails as sendWelcomeEmailsReal,
 } from "../src/lib/crm/welcome";
@@ -41,8 +45,10 @@ let nextFailures: { index: number; message: string }[] = [];
  * sealed, and more to the point a test that reaches into another module's
  * internals is testing the wiring instead of the behaviour.
  */
-const recordingSender = async (emails: Sent[]) => {
+let lastFromName: string | null | undefined;
+const recordingSender = async (emails: Sent[], fromName?: string | null) => {
   outbox.push(...emails);
+  lastFromName = fromName;
   const failures = nextFailures;
   nextFailures = [];
   return { failures, sent: emails.length - failures.length };
@@ -177,6 +183,34 @@ async function main() {
     check("and to the toolkit, on this chapter's host too",
       outbox[0]?.html.includes(`https://${slug}-crm.`) === true &&
         outbox[0]?.html.includes("/toolkit") === true);
+    // The From line is the first thing a member reads, before the subject.
+    check("the send is told which chapter it is from",
+      lastFromName === "Throwaway Welcome Test", String(lastFromName));
+    check("so the inbox shows this chapter as the sender",
+      chapterFromEmail(lastFromName).startsWith("Throwaway Welcome Test <"),
+      chapterFromEmail(lastFromName));
+    // The address has to stay on a domain Resend has verified; only the name
+    // in front of it varies.
+    check("on the configured mailbox, whatever it is",
+      chapterFromEmail(lastFromName).includes(`<${getResendFromAddress()}>`));
+    // A chapter name is typed in by an admin now, and a comma or a quote in
+    // a display name splits the header -- which is how one From becomes two.
+    // The property that matters is not whether the words survive -- stripped
+    // of its brackets and commas, "evil@example.com" is just text in a
+    // display name -- but that the header still carries exactly ONE address,
+    // and that it is the configured one. Two is how a From becomes a way to
+    // send as somebody else.
+    const nasty = chapterFromEmail('Bad", <evil@example.com>, X');
+    check("a name that would split the header leaves one address",
+      (nasty.match(/</g) ?? []).length === 1 && nasty.endsWith(`<${getResendFromAddress()}>`),
+      nasty);
+    check("and no comma survives to start a second one",
+      !nasty.slice(0, nasty.indexOf("<")).includes(","), nasty);
+    check("and a newline in one cannot inject a header either",
+      !chapterFromEmail("Bad\r\nBcc: evil@example.com").includes("\n"));
+    check("a chapter with no name still gets a usable From",
+      chapterFromEmail("") === getResendFromAddress());
+
     check("no unresolved template holes",
       !/\$\{|\{\{|undefined|NaN/.test(outbox[0]?.html ?? "undefined"));
 

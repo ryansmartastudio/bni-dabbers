@@ -39,7 +39,7 @@ export function renderEnquiryEmail({ settings, enquiry }: EnquiryEmailInput) {
   const bodyHtml = `
     <h1 style="margin:0 0 16px;font-size:24px;line-height:1.2;color:#171412;">New guest enquiry</h1>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.6;color:#5c5752;">
-      Someone submitted the visit form on the BNI Dabbers website.
+      Someone submitted the visit form on the ${escapeHtml(settings.chapterName)} website.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 24px;">
       ${lines

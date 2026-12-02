@@ -273,6 +273,7 @@ async function notifyMemberLinked(member: Member, userId: string) {
       subject: toMember.subject,
       html: toMember.html,
       text: toMember.text,
+      fromName: settings.chapterName,
     });
 
     if (ENQUIRY_TO_EMAIL) {
@@ -287,6 +288,9 @@ async function notifyMemberLinked(member: Member, userId: string) {
         subject: notice.subject,
         html: notice.html,
         text: notice.text,
+        // The operator's copy. Named too, because these arrive from several
+        // chapters into one inbox and the From line is how you tell which.
+        fromName: settings.chapterName,
       });
     }
   } catch (error) {

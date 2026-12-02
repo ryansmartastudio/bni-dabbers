@@ -176,6 +176,9 @@ export async function sendWelcomeEmails(
       html: entry.built.html,
       text: entry.built.text,
     })),
+    // So a member's inbox shows their OWN chapter as the sender, rather
+    // than the one whose mailbox the deployment happens to send from.
+    settings.chapterName,
   );
 
   const failedIndexes = new Set(result.failures.map((failure) => failure.index));

@@ -76,6 +76,7 @@ export async function submitEnquiry(
       html,
       text,
       replyTo: inserted.email,
+      fromName: settings.chapterName,
     });
 
     const visitorMail = renderVisitorConfirmationEmail({
@@ -96,6 +97,9 @@ export async function submitEnquiry(
       subject: visitorMail.subject,
       html: visitorMail.html,
       text: visitorMail.text,
+      // A stranger who filled the visit form. The chapter's name on the
+      // From line is the only thing telling them who this is from.
+      fromName: settings.chapterName,
     }).catch((visitorError) => {
       console.error("Failed to send visitor confirmation email", visitorError);
     });

@@ -21,7 +21,7 @@ import { getSiteChapter } from "../src/lib/chapters";
 import { chapterCrmSignUpUrl, chapterCrmUrl } from "../src/lib/crm-host";
 import { buildCrmWelcomeEmail } from "../src/lib/email/crm-welcome-email";
 import {
-  getResendFromEmail,
+  chapterFromEmail,
   getResendReplyTo,
   sendEmail,
 } from "../src/lib/email/resend";
@@ -106,7 +106,7 @@ async function main() {
   // Printed because these are what the recipient sees in their inbox, and a
   // wrong From on a chapter-wide send is worth catching in the dry run. The
   // API key is never printed; only whether one is configured at all.
-  console.log(`From:        ${getResendFromEmail()}`);
+  console.log(`From:        ${chapterFromEmail(settings.chapterName)}`);
   console.log(`Reply-to:    ${getResendReplyTo()}`);
   console.log(`API key:     ${process.env.RESEND_API_KEY ? "configured" : "MISSING"}`);
   console.log(`Mode:        ${SEND ? "SENDING FOR REAL" : "dry run (add --send to send)"}`);

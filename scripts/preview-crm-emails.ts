@@ -20,6 +20,16 @@ import { db } from "../src/db";
 import { crmVisitors } from "../src/db/schema";
 import { buildCrmReminderEmail } from "../src/lib/email/crm-reminder-email";
 import { buildCrmWelcomeEmail } from "../src/lib/email/crm-welcome-email";
+import {
+  buildMemberLinkedEmail,
+  buildMemberLinkedAdminNotice,
+} from "../src/lib/email/member-linked-email";
+import { buildMemberInviteEmail } from "../src/lib/email/member-invite-email";
+import {
+  renderEnquiryEmail,
+  renderVisitorConfirmationEmail,
+} from "../src/lib/email/enquiry-email";
+import { chapterFromEmail } from "../src/lib/email/resend";
 import { chapterCrmSignUpUrl, chapterCrmUrl } from "../src/lib/crm-host";
 import { getChapterBySlug } from "../src/lib/chapters";
 import { getChapterSettingsFor } from "../src/lib/settings";
@@ -70,11 +80,42 @@ async function main() {
     noUrl: chapterCrmUrl(chapter.slug, `/r/${token}/no`),
   });
 
+  // Every other email a member or a visitor of this chapter can receive.
+  // All of them, because "properly branded" is a claim about the set, and
+  // the ones nobody thinks to look at are where a hardcoded chapter name
+  // survives -- the member invite's inbox preview said "your BNI Dabbers
+  // member profile" on every chapter's invitation until this rendered it.
+  const member = { firstName: "Sean", lastName: "Nolan", company: "SJP", email: address };
+  const linked = buildMemberLinkedEmail({
+    settings, member, signedInWith: address,
+    pipelineUrl: chapterCrmUrl(chapter.slug), when: new Date(),
+  });
+  const linkedNotice = buildMemberLinkedAdminNotice({
+    settings, member, signedInWith: address, when: new Date(),
+  });
+  const invite = buildMemberInviteEmail({
+    settings, member,
+    inviteUrl: chapterCrmUrl(chapter.slug, "/sign-up"),
+  });
+  const enquiry = {
+    name: "Dave Mason", email: "dave@example.co.uk", phone: "07700 900000",
+    company: "Mason Plumbing", message: "Could I come along as a guest?",
+    sourcePath: "/visit", pageSlug: null,
+  };
+  const enquiryAdmin = renderEnquiryEmail({ settings, enquiry });
+  const visitorReply = renderVisitorConfirmationEmail({ settings, enquiry });
+
   writeFileSync(`${out}/welcome.html`, welcome.html);
   writeFileSync(`${out}/reminder-first.html`, first.html);
   writeFileSync(`${out}/reminder-last.html`, last.html);
+  writeFileSync(`${out}/member-linked.html`, linked.html);
+  writeFileSync(`${out}/member-linked-notice.html`, linkedNotice.html);
+  writeFileSync(`${out}/member-invite.html`, invite.html);
+  writeFileSync(`${out}/enquiry-admin.html`, enquiryAdmin.html);
+  writeFileSync(`${out}/visitor-confirmation.html`, visitorReply.html);
 
   console.log(`chapter: ${chapter.name} (${chapter.slug})`);
+  console.log(`from:    ${chapterFromEmail(settings.chapterName)}`);
   console.log(`welcome subject: ${welcome.subject}`);
   console.log(`addressed to: ${address}`);
   console.log(`pipeline: ${counts?.unclaimed ?? 0} unclaimed of ${counts?.total ?? 0}`);
@@ -89,6 +130,30 @@ async function main() {
   for (const url of new Set(first.html.match(/https?:\/\/[^"'\s]+/g) ?? [])) {
     console.log(`  ${url.replace(/&amp;/g, "&")}`);
   }
+
+  // The check that matters for a new chapter: does any of its mail name
+  // somebody else? Every one of these is rendered from its real settings, so
+  // a name that is not this chapter's got there by being written in.
+  const others = ["Dabbers", "Crewe Hall", "Weston Road", "Haslington"];
+  const bodies: Array<[string, string]> = [
+    ["welcome", welcome.html + welcome.text],
+    ["reminder", first.html + first.text],
+    ["member-linked", linked.html + linked.text],
+    ["member-linked-notice", linkedNotice.html + linkedNotice.text],
+    ["member-invite", invite.html + invite.text],
+    ["enquiry-admin", enquiryAdmin.html + enquiryAdmin.text],
+    ["visitor-confirmation", visitorReply.html + visitorReply.text],
+  ];
+  console.log("\nany other chapter named in these?");
+  let clean = true;
+  for (const [name, body] of bodies) {
+    const hits = others.filter((word) => body.includes(word));
+    if (hits.length > 0) {
+      clean = false;
+      console.log(`  ${name}: ${hits.join(", ")}`);
+    }
+  }
+  if (clean) console.log("  no \u2014 every one of them names only this chapter");
 
   console.log(`\nwritten to ${out}`);
 }

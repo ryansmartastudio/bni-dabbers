@@ -30,7 +30,21 @@ export function renderEmailLayout({
   bodyHtml,
   preheader,
 }: EmailLayoutOptions) {
-  const footerLine = `${settings.chapterName} · ${settings.meetingDay}s · ${settings.venueName}`;
+  // Built from whatever the chapter has given rather than assuming all
+  // three: a chapter created an hour ago may have no venue typed in yet, and
+  // " ·  · " in a footer reads as a broken template.
+  const footerLine = [
+    settings.chapterName,
+    settings.meetingDay ? `${settings.meetingDay}s` : "",
+    settings.venueName,
+  ]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(" · ");
+
+  // A chapter with no website of its own gets no link rather than one
+  // pointing at "https://".
+  const site = settings.websiteUrl?.trim().replace(/^https?:\/\//, "") ?? "";
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -61,9 +75,13 @@ export function renderEmailLayout({
           <tr>
             <td style="padding:24px 32px;background-color:${EMAIL_BRAND.surfaceMuted};border-top:1px solid ${EMAIL_BRAND.border};">
               <p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:${EMAIL_BRAND.textSecondary};">${escapeHtml(footerLine)}</p>
-              <p style="margin:0;font-size:13px;line-height:1.5;color:${EMAIL_BRAND.textSecondary};">
-                <a href="https://${escapeHtml(settings.websiteUrl.replace(/^https?:\/\//, ""))}" style="color:${EMAIL_BRAND.bniRed};text-decoration:none;">${escapeHtml(settings.websiteUrl.replace(/^https?:\/\//, ""))}</a>
-              </p>
+              ${
+                site
+                  ? `<p style="margin:0;font-size:13px;line-height:1.5;color:${EMAIL_BRAND.textSecondary};">
+                <a href="https://${escapeHtml(site)}" style="color:${EMAIL_BRAND.bniRed};text-decoration:none;">${escapeHtml(site)}</a>
+              </p>`
+                  : ""
+              }
             </td>
           </tr>
         </table>

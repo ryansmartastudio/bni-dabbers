@@ -54,7 +54,7 @@ export function buildMemberInviteEmail({
   const html = renderEmailLayout({
     settings,
     title: subject,
-    preheader: "Create your password to manage your BNI Dabbers member profile.",
+    preheader: `Create your password to manage your ${settings.chapterName} member profile.`,
     bodyHtml,
   });
 
