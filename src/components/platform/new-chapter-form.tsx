@@ -51,6 +51,7 @@ export function NewChapterForm({ template }: { template: Team[] }) {
   const [powerTeams, setPowerTeams] = useState(true);
   const [seatCategories, setSeatCategories] = useState(true);
   const [leaderboard, setLeaderboard] = useState(true);
+  const [categoryRound, setCategoryRound] = useState(false);
   // A list per team, not a fixed grid: chapters have different numbers of
   // seats open, and the twenty here are only a starting point.
   const [seats, setSeats] = useState<Record<string, string[]>>(() => {
@@ -115,6 +116,7 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         powerTeamsEnabled: powerTeams,
         seatCategoriesEnabled: seatCategories,
         leaderboardEnabled: leaderboard,
+        categoryRoundEnabled: categoryRound,
       };
       const result = await createChapterAction(payload);
       if (!result.ok) {
@@ -349,6 +351,18 @@ export function NewChapterForm({ template }: { template: Team[] }) {
           title="Group the open seats by power team"
           on="Seats sit under the four headings, on the board and on the phone."
           off="One flat list of open seats. Each seat keeps its team behind the scenes, so the pipeline map still files a trade correctly."
+        />
+
+        <NightToggle
+          checked={categoryRound}
+          onChange={setCategoryRound}
+          title="Open with a round that collects seats"
+          on={
+            powerTeams
+              ? "Three rounds: the room names the trades it wants, then fills its own team's seats, then any seat. What the room asks for becomes open seats for the two rounds after it."
+              : "Two rounds: the room names the trades it wants, then fills any seat. What the room asks for becomes open seats for the round after it."
+          }
+          off="The night starts on the seats set below, and the room's job is to fill them."
         />
 
         <NightToggle

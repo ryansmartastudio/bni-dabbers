@@ -62,6 +62,7 @@ export default async function WorkshopLayout({
         powerTeams={options.powerTeams}
         seatCategories={options.seatCategories}
         leaderboard={options.leaderboard}
+        categoryRound={options.categoryRound}
         chapterName={branding.chapterName}
       >
         <div className="flex-1">{children}</div>

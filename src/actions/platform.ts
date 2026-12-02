@@ -49,6 +49,7 @@ export type ChapterFormValues = {
   powerTeamsEnabled: boolean;
   seatCategoriesEnabled: boolean;
   leaderboardEnabled: boolean;
+  categoryRoundEnabled: boolean;
   tyfcbAmount: string;
   visitorRate: string;
   conversionRate: string;
@@ -127,6 +128,7 @@ export async function createChapterAction(
     powerTeamsEnabled: values.powerTeamsEnabled,
     seatCategoriesEnabled: values.seatCategoriesEnabled,
     leaderboardEnabled: values.leaderboardEnabled,
+    categoryRoundEnabled: values.categoryRoundEnabled,
     tyfcbAmount: values.tyfcbAmount.trim() || null,
     visitorRate: values.visitorRate.trim() || null,
     conversionRate: values.conversionRate.trim() || null,
@@ -153,6 +155,7 @@ export type ChapterEditValues = {
   powerTeamsEnabled: boolean;
   seatCategoriesEnabled: boolean;
   leaderboardEnabled: boolean;
+  categoryRoundEnabled: boolean;
   tyfcbAmount: string;
   visitorRate: string;
   conversionRate: string;
@@ -182,6 +185,7 @@ export async function updateChapterAction(
     powerTeamsEnabled: values.powerTeamsEnabled,
     seatCategoriesEnabled: values.seatCategoriesEnabled,
     leaderboardEnabled: values.leaderboardEnabled,
+    categoryRoundEnabled: values.categoryRoundEnabled,
     tyfcbAmount: values.tyfcbAmount.trim() || null,
     visitorRate: values.visitorRate.trim() || null,
     conversionRate: values.conversionRate.trim() || null,

@@ -38,6 +38,7 @@ export type ChapterEdits = {
   powerTeamsEnabled: boolean;
   seatCategoriesEnabled: boolean;
   leaderboardEnabled: boolean;
+  categoryRoundEnabled: boolean;
   tyfcbAmount: string | null;
   visitorRate: string | null;
   conversionRate: string | null;
@@ -87,6 +88,7 @@ export async function updateChapter(
     powerTeamsEnabled: edits.powerTeamsEnabled,
     seatCategoriesEnabled: edits.seatCategoriesEnabled,
     leaderboardEnabled: edits.leaderboardEnabled,
+    categoryRoundEnabled: edits.categoryRoundEnabled,
     tyfcbAmount: edits.tyfcbAmount,
     visitorRate: edits.visitorRate,
     conversionRate: edits.conversionRate,

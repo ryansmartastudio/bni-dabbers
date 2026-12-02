@@ -209,6 +209,23 @@ export const chapterSettings = pgTable("chapter_settings", {
    * know each other.
    */
   leaderboardEnabled: boolean("leaderboard_enabled").default(true).notNull(),
+  /**
+   * Whether the night opens with a round that collects CATEGORIES.
+   *
+   * On, the room's first job is to say what it wants sitting in it, and what
+   * it says becomes open seats for the rounds that follow. A chapter that
+   * already knows its gaps does not need this and starts on the seat list it
+   * maintains; a chapter still working them out gets the most useful ten
+   * minutes of its night back, because a seat the room asked for five
+   * minutes ago is a seat somebody in the room already has a name for.
+   *
+   * Defaults to OFF, unlike the three above. Those described how chapters
+   * already ran, so their default had to be "as before". This adds a round,
+   * and nobody gets an extra round because a column appeared.
+   */
+  categoryRoundEnabled: boolean("category_round_enabled")
+    .default(false)
+    .notNull(),
   visitorRate: numeric("visitor_rate"),
   conversionRate: numeric("conversion_rate"),
   referralsGivenPerMember: numeric("referrals_given_per_member"),
@@ -338,6 +355,15 @@ export const enquiries = pgTable("enquiries", {
 
 export const workshopStateEnum = pgEnum("workshop_state", [
   "waiting",
+  // The optional opening round, where the room says which trades it wants
+  // sitting in it, and the pause after it where the board shows them the
+  // list they just made. Both only ever appear for a chapter that asked for
+  // them; "seatsReady" earns its place because a state can appear only once
+  // in the walk the arrow keys do, the break between the contact rounds is
+  // already taken, and somebody has to be able to say "right -- these are
+  // your seats" before the clock starts again.
+  "categories",
+  "seatsReady",
   "round1",
   "break",
   "round2",
@@ -361,6 +387,15 @@ export const workshopSessions = pgTable("workshop_sessions", {
   round2StartedAt: timestamp("round2_started_at", { withTimezone: true }),
   round1Seconds: integer("round1_seconds").default(240).notNull(),
   round2Seconds: integer("round2_seconds").default(120).notNull(),
+  /**
+   * The category round's own clock.
+   *
+   * Its own pair rather than borrowing round one's: a chapter running all
+   * three rounds needs three independent lengths, and starting the category
+   * round would otherwise silently restart a contact round's timer.
+   */
+  categoryStartedAt: timestamp("category_started_at", { withTimezone: true }),
+  categorySeconds: integer("category_seconds").default(120).notNull(),
   /** Overrides for the closing-slide constants, editable by Harry on the day. */
   constants: jsonb("constants")
     .$type<Partial<WorkshopConstantsShape>>()
@@ -461,6 +496,56 @@ export const workshopParticipants = pgTable(
   (table) => [
     uniqueIndex("workshop_participants_member_idx").on(table.sessionId, table.memberKey),
     index("workshop_participants_session_idx").on(table.sessionId, table.joinedAt),
+  ],
+);
+
+/**
+ * The seats a room asked for on the night, as opposed to the ones it was given.
+ *
+ * Per SESSION, not per chapter. A chapter's own open seats are a settled
+ * thing somebody maintains in the admin screen; one night's wishlist is not,
+ * and writing it into chapter_seats would mean a brainstorm quietly rewriting
+ * the chapter's seat list and every later workshop inheriting it.
+ *
+ * The team and index are stored rather than worked out on read, which is the
+ * load-bearing decision here. A contact is filed against those two integers,
+ * so ordering these A-Z on read would mean the fifth category arriving
+ * renumbers the four already there -- and every contact collected against
+ * them would quietly point at a different seat. The slot is handed out once,
+ * at insert, and never moves.
+ */
+export const workshopSessionSeats = pgTable(
+  "workshop_session_seats",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => workshopSessions.id, { onDelete: "cascade" }),
+    teamId: text("team_id").notNull(),
+    seatIndex: integer("seat_index").notNull(),
+    name: text("name").notNull(),
+    /** Lower-cased, whitespace-collapsed, backing the one-per-trade index. */
+    nameKey: text("name_key").notNull(),
+    /** Who asked for it, so the board can say whose idea each seat was. */
+    addedBy: text("added_by"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    // One seat per slot, so two phones racing for the last free index in a
+    // team cannot both take it and leave the board rendering one of them.
+    uniqueIndex("workshop_session_seats_slot_idx").on(
+      table.sessionId,
+      table.teamId,
+      table.seatIndex,
+    ),
+    // And one seat per trade. Thirty people asked at once what the chapter
+    // needs will say "accountant" more than once.
+    uniqueIndex("workshop_session_seats_name_idx").on(
+      table.sessionId,
+      table.nameKey,
+    ),
   ],
 );
 
@@ -662,6 +747,7 @@ export type CrmReminder = typeof crmReminders.$inferSelect;
 export type WorkshopParticipant = typeof workshopParticipants.$inferSelect;
 export type WorkshopSession = typeof workshopSessions.$inferSelect;
 export type WorkshopContact = typeof workshopContacts.$inferSelect;
+export type WorkshopSessionSeat = typeof workshopSessionSeats.$inferSelect;
 export type NewWorkshopContact = typeof workshopContacts.$inferInsert;
 
 type WorkshopConstantsShape = {

@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { crmHostAction } from "../src/lib/crm-host";
 import { toPlatformPath } from "../src/lib/chapter-host";
 import { decideChapter } from "../src/lib/member-access";
-import { stagesFor } from "../src/lib/workshop/config";
+import { roundNumberFor, stagesFor } from "../src/lib/workshop/config";
 import { isWorkshopPath, toWorkshopPath } from "../src/lib/workshop";
 
 let pass = 0, fail = 0;
@@ -304,6 +304,27 @@ function main() {
   check("nor does the admin panel", !writesItsOwn(panelSource));
   check("and both ask config for it",
     boardSource.includes("stagesFor(") && panelSource.includes("stagesFor("));
+  // Both arguments, not just the first. Asking only about power teams would
+  // give a chapter that collects its own seats a walk with no collecting
+  // round in it -- buttons for a night the projector refuses to run.
+  check("and both pass the whole shape of the night, not half of it",
+    boardSource.includes("stagesFor(powerTeams, categoryRound)") &&
+      panelSource.includes("stagesFor(powerTeams, categoryRound)"));
+
+  // The third round, and the numbering that moves with it.
+  const three = stagesFor(true, true);
+  check("a chapter that collects its own seats walks three rounds",
+    three.join(" ") ===
+      "waiting categories seatsReady round1 break round2 ended slide1 slide2",
+    three.join(" "));
+  check("and the collecting round pauses on the list the room just made",
+    three[three.indexOf("categories") + 1] === "seatsReady");
+  check("with no stage twice, or the arrow keys cannot walk it",
+    new Set(three).size === three.length);
+  check("the own-team round is called round 2 when it is the second one",
+    roundNumberFor("round1", { powerTeams: true, categoryRound: true }) === 2);
+  check("and round 1 when it is the first",
+    roundNumberFor("round1", { powerTeams: true, categoryRound: false }) === 1);
 
   // ---- Hooks only run on the client -------------------------------------
   // A fourth bug of its own shape. Two presentational components were given
@@ -314,7 +335,7 @@ function main() {
   // be, by reading the files.
   console.log("\nA component that uses a hook says so");
   const HOOK =
-    /\buse(State|Effect|LayoutEffect|Context|Transition|Memo|Callback|Ref|Reducer|ReducedMotion|Router|SearchParams|Pathname|ChapterName|ChapterTeams|PowerTeams|SeatLabel)\s*\(/;
+    /\buse(State|Effect|LayoutEffect|Context|Transition|Memo|Callback|Ref|Reducer|ReducedMotion|Router|SearchParams|Pathname|ChapterName|ChapterTeams|PowerTeams|SeatLabel|SeatCategories|Leaderboard|CategoryRound|NightShape|SessionTeams|Snapshot|StoredIdentity|BoardKeys)\s*\(/;
 
   function walk(dir: string): string[] {
     return readdirSync(dir).flatMap((entry) => {

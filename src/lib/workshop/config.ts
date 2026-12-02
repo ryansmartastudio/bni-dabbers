@@ -51,6 +51,14 @@ export const SINGLE_ROUND_SECONDS = 360;
 
 export const ROUND_DURATIONS = { round1: 240, round2: 120 } as const;
 
+/**
+ * The category round's length.
+ *
+ * Two minutes: long enough for a room to call out the trades it wants, short
+ * enough that it does not eat the round that collects the actual names.
+ */
+export const CATEGORY_ROUND_SECONDS = 120;
+
 /** A full-screen celebration fires on the board every time this many land. */
 export const MILESTONE_EVERY = 10;
 
@@ -201,6 +209,10 @@ export function seatLabel(teamId: string, seatIndex: number): string | null {
  */
 export type WorkshopState =
   | "waiting"
+  /** The optional opening round: the room says what it wants sitting in it. */
+  | "categories"
+  /** The pause after it, where the board shows the list the room just made. */
+  | "seatsReady"
   | "round1"
   | "break"
   | "round2"
@@ -221,25 +233,74 @@ export type WorkshopState =
  * Round 2 is the state that means "every seat is open", which is exactly
  * what the single extended round is, so a chapter without teams starts
  * there and never enters round 1 or the break between them.
+ *
+ * Built from pieces rather than written out, because there are now four
+ * shapes of night rather than two and the written-out lists would have been
+ * four copies of the same ordering. Each piece is a decision the chapter
+ * made:
+ *
+ *   waiting  → [categories, seatsReady] → [round1, break] → round2 → ...
+ *              the category round             own-team round
+ *
+ * So one chapter runs one round, another three, out of the same list.
  */
-export const FULL_STAGES: readonly WorkshopState[] = [
-  "waiting",
-  "round1",
-  "break",
+const CATEGORY_STAGES: readonly WorkshopState[] = ["categories", "seatsReady"];
+const OWN_TEAM_STAGES: readonly WorkshopState[] = ["round1", "break"];
+/**
+ * Round 2 is the state that means "every seat is open", which is exactly
+ * what a single extended round is -- so a chapter without teams starts
+ * there, and the closing stages are the same for everybody.
+ */
+const OPEN_STAGES: readonly WorkshopState[] = [
   "round2",
   "ended",
   "slide1",
   "slide2",
 ];
 
-export const STAGES_WITHOUT_TEAMS: readonly WorkshopState[] = [
-  "waiting",
-  "round2",
-  "ended",
-  "slide1",
-  "slide2",
-];
+export function stagesFor(
+  powerTeams: boolean,
+  categoryRound = false,
+): readonly WorkshopState[] {
+  return [
+    "waiting",
+    ...(categoryRound ? CATEGORY_STAGES : []),
+    ...(powerTeams ? OWN_TEAM_STAGES : []),
+    ...OPEN_STAGES,
+  ];
+}
 
-export function stagesFor(powerTeams: boolean): readonly WorkshopState[] {
-  return powerTeams ? FULL_STAGES : STAGES_WITHOUT_TEAMS;
+export const FULL_STAGES: readonly WorkshopState[] = stagesFor(true);
+export const STAGES_WITHOUT_TEAMS: readonly WorkshopState[] = stagesFor(false);
+
+/** How many rounds this chapter's night actually has. 1, 2 or 3. */
+export function roundCountFor(shape: {
+  powerTeams: boolean;
+  categoryRound: boolean;
+}): number {
+  return 1 + (shape.powerTeams ? 1 : 0) + (shape.categoryRound ? 1 : 0);
+}
+
+/**
+ * Which round of the night this state is, as the room counts them.
+ *
+ * The numbering moves with the chapter's own shape, which is the whole
+ * reason this is a function. Turning the category round on makes the
+ * own-team round "round 2" and the free-for-all "round 3" -- and the board,
+ * the phone and the admin panel all have to agree about that, or the
+ * projector says round 2 while the host says round 3.
+ *
+ * null for anything that is not a round, and for a chapter with only one
+ * round at all: "Round 1 of 1" is a number nobody needs.
+ */
+export function roundNumberFor(
+  state: WorkshopState,
+  shape: { powerTeams: boolean; categoryRound: boolean },
+): number | null {
+  if (roundCountFor(shape) === 1) return null;
+  const offset = shape.categoryRound ? 1 : 0;
+  if (state === "categories") return shape.categoryRound ? 1 : null;
+  if (state === "round1") return shape.powerTeams ? offset + 1 : null;
+  if (state === "round2") return offset + (shape.powerTeams ? 2 : 1);
+  return null;
 }

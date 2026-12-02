@@ -57,6 +57,11 @@ export type NewChapter = {
   seatCategoriesEnabled?: boolean;
   /** Whether the night is scored and the board shows who is ahead. */
   leaderboardEnabled?: boolean;
+  /**
+   * Whether the night opens by asking the room what it wants in it, which
+   * is the one option that changes how many rounds there are.
+   */
+  categoryRoundEnabled?: boolean;
   /** Typed in, since new chapters do not sync from BNI Connect. */
   tyfcbAmount?: string | null;
   /**
@@ -126,6 +131,8 @@ export async function createChapter(input: NewChapter): Promise<CreateResult> {
       powerTeamsEnabled: input.powerTeamsEnabled ?? true,
       seatCategoriesEnabled: input.seatCategoriesEnabled ?? true,
       leaderboardEnabled: input.leaderboardEnabled ?? true,
+      // Off unless asked for: it adds a round to the night.
+      categoryRoundEnabled: input.categoryRoundEnabled ?? false,
       tyfcbAmount: input.tyfcbAmount ?? null,
       visitorRate: input.visitorRate ?? null,
       conversionRate: input.conversionRate ?? null,

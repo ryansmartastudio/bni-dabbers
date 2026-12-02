@@ -49,7 +49,9 @@
     "db:migrate-0026": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0026.ts",
     "test:routing": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-routing.ts",
     "db:migrate-0027": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0027.ts",
-    "db:migrate-0028": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0028.ts"
+    "db:migrate-0028": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0028.ts",
+    "db:migrate-0029": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0029.ts",
+    "test:category-round": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-category-round.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.37",

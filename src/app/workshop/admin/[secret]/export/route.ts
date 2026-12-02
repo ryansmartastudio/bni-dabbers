@@ -10,6 +10,9 @@ import {
 import { isValidAdminSecretFor } from "@/lib/workshop/admin";
 import { OTHER_SEAT, TEAMS, getTeam } from "@/lib/workshop/config";
 import { getChapterTeams } from "@/lib/workshop/seats";
+import { getBoardOptions } from "@/lib/workshop/board-options";
+import { roundNumberFor } from "@/lib/workshop/config";
+import { getSessionTeams } from "@/lib/workshop/session-seats";
 import { getLiveSession } from "@/lib/workshop/session";
 
 export const dynamic = "force-dynamic";
@@ -143,25 +146,41 @@ export async function GET(
   const round1 = rows.filter((row) => row.round === 1);
   const round2 = rows.filter((row) => row.round === 2);
 
-  // The chapter's own seats. Twenty was the first chapter's number.
-  const chapterTeams = await getChapterTeams(chapterId);
+  // The chapter's own seats PLUS anything the room added on the night, so
+  // the note on the sheet says how many seats were actually open rather than
+  // how many the chapter had before the room got to work.
+  const chapterTeams = await getSessionTeams(
+    await getChapterTeams(chapterId),
+    session.id,
+  );
   const seatCount = chapterTeams.reduce((n, team) => n + team.seats.length, 0);
 
   const book = new ExcelJS.Workbook();
   book.creator = `${chapter.name} Growth Workshop`;
   book.created = new Date();
 
+  // The sheets are named for the two CONTACT rounds, which is what the
+  // stored round column means and is the same in every chapter. What the
+  // room called them on the night is not: a chapter that opens by collecting
+  // seats calls these rounds two and three. So the description says both,
+  // rather than the spreadsheet quietly disagreeing with the host.
+  const shape = await getBoardOptions(chapterId);
+  const asTheRoomCounted = (state: "round1" | "round2") => {
+    const number = roundNumberFor(state, shape);
+    return number === null ? "" : ` (round ${number} on the night)`;
+  };
+
   addContactSheet(
     book,
     "Round 1",
     round1,
-    "Round 1 — members adding contacts for their own power team's key seats.",
+    `Own team seats${asTheRoomCounted("round1")} — members adding contacts for their own power team's key seats.`,
   );
   addContactSheet(
     book,
     "Round 2",
     round2,
-    `Round 2 — all ${seatCount} seats open, so members filled gaps for other teams too.`,
+    `Any seat${asTheRoomCounted("round2")} — all ${seatCount} seats open, so members filled gaps for other teams too.`,
   );
 
   // ---- Totals ----

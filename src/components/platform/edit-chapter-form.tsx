@@ -46,6 +46,7 @@ export type ChapterForEdit = {
     powerTeamsEnabled: boolean;
     seatCategoriesEnabled: boolean;
     leaderboardEnabled: boolean;
+    categoryRoundEnabled: boolean;
     tyfcbAmount: string | null;
     visitorRate: string | null;
     conversionRate: string | null;
@@ -89,6 +90,9 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
   );
   const [leaderboard, setLeaderboard] = useState(
     chapter.settings.leaderboardEnabled,
+  );
+  const [categoryRound, setCategoryRound] = useState(
+    chapter.settings.categoryRoundEnabled,
   );
   const [seats, setSeats] = useState<Record<string, string[]>>(() => {
     const initial: Record<string, string[]> = {};
@@ -153,6 +157,7 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
         powerTeamsEnabled: powerTeams,
         seatCategoriesEnabled: seatCategories,
         leaderboardEnabled: leaderboard,
+        categoryRoundEnabled: categoryRound,
         seats: seatRows,
       };
       const result = await updateChapterAction(payload);
@@ -367,6 +372,21 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
         />
 
         <NightToggle
+          checked={categoryRound}
+          onChange={(value) => {
+            setCategoryRound(value);
+            setSaved(false);
+          }}
+          title="Open with a round that collects seats"
+          on={
+            powerTeams
+              ? "Three rounds: the room names the trades it wants, then fills its own team's seats, then any seat. What the room asks for becomes open seats for the two rounds after it, for that session only."
+              : "Two rounds: the room names the trades it wants, then fills any seat. What the room asks for becomes open seats for the round after it, for that session only."
+          }
+          off="The night starts on the seats set below, and the room's job is to fill them."
+        />
+
+        <NightToggle
           checked={leaderboard}
           onChange={(value) => {
             setLeaderboard(value);
@@ -383,7 +403,8 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
 
         {(powerTeams !== chapter.settings.powerTeamsEnabled ||
           seatCategories !== chapter.settings.seatCategoriesEnabled ||
-          leaderboard !== chapter.settings.leaderboardEnabled) &&
+          leaderboard !== chapter.settings.leaderboardEnabled ||
+          categoryRound !== chapter.settings.categoryRoundEnabled) &&
         chapter.liveWorkshop ? (
           <p className="rounded-xl border border-bni bg-surface-muted p-3 text-xs font-semibold text-foreground">
             A workshop is running right now. Changing this mid-session changes

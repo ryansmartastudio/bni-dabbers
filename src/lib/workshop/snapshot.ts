@@ -1,5 +1,6 @@
 import type { TeamId, TeamSlot } from "@/lib/workshop/config";
 import type { WorkshopState } from "@/lib/workshop/session";
+import type { SessionSeat } from "@/lib/workshop/added-seats";
 
 /**
  * The single payload every client polls for.
@@ -18,6 +19,20 @@ export type WorkshopSnapshot = {
   secondsLeft: number | null;
   round1Seconds: number;
   round2Seconds: number;
+  categorySeconds: number;
+  /**
+   * The seats the room asked for tonight, on top of the chapter's own.
+   *
+   * Carried in the polled payload rather than only rendered on the server,
+   * because they appear WHILE the board and every phone are already open.
+   * The seat list comes from a context fetched when the page loaded, so
+   * without this a category added at 06:52 would not show up on anybody's
+   * phone until they reloaded it -- and nobody reloads a page in a room.
+   *
+   * Safe to project: a trade and the name of the member who asked for it,
+   * which is already on the board in the lobby.
+   */
+  addedSeats: SessionSeat[];
   /** Hidden from the board until the session ends. */
   totalContacts: number | null;
   points: Record<TeamId, number>;

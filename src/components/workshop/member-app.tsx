@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState, useTransition } from "react";
 import {
+  addWorkshopCategory,
   addWorkshopContact,
   joinWorkshopAsGuest,
   joinWorkshopSession,
@@ -28,9 +29,14 @@ import {
   useChapterName,
   useChapterTeams,
   useLeaderboard,
+  useNightShape,
   usePowerTeams,
   useSeatCategories,
+  useSessionTeams,
 } from "@/components/workshop/teams-context";
+import { BNI_CATEGORIES, allBniCategories } from "@/lib/workshop/bni-categories";
+import { normaliseText } from "@/lib/workshop/normalise";
+import { phoneStageLabel } from "@/lib/workshop/stage-copy";
 
 const POLL_MS = 2500;
 
@@ -149,6 +155,27 @@ export function MemberApp({
     });
   }
 
+  /**
+   * Puts one trade on the board.
+   *
+   * No confetti and no points: this round is not scored, and dressing it up
+   * as scoring would start a race to type anything at all. The feedback that
+   * matters is the trade appearing on the wall, which the board does.
+   */
+  function addCategory(name: string) {
+    setError(null);
+    buzz(8);
+    startTransition(async () => {
+      const result = await addWorkshopCategory(name, identity?.name);
+      if (!result.ok) {
+        setError(result.error ?? "Couldn't add that. Try again.");
+        buzz([40, 60, 40]);
+        return;
+      }
+      setToast({ text: `${result.name} added to the board`, points: 0 });
+    });
+  }
+
   function joinAsGuest(name: string, company: string, team: TeamSlot) {
     buzz(10);
     setJoinError(null);
@@ -205,29 +232,14 @@ export function MemberApp({
   const powerTeams = usePowerTeams();
   const leaderboard = useLeaderboard();
   const chapterName = useChapterName();
-  const allTeams = useChapterTeams();
+  const shape = useNightShape();
+  // Tonight's seats, not just the chapter's: a seat the room added two
+  // minutes ago has to be tappable on this phone without a reload.
+  const allTeams = useSessionTeams(snapshot.addedSeats);
   const seatCount = allTeams.reduce((n, team) => n + team.seats.length, 0);
-  const statusLabel = (
-    powerTeams
-      ? {
-          waiting: "Waiting to start",
-          round1: "Round 1 · your team only",
-          break: "Round 1 finished",
-          round2: "Round 2 · any seat",
-          ended: "All done",
-          slide1: "All done",
-          slide2: "All done",
-        }
-      : {
-          waiting: "Waiting to start",
-          round1: "Any seat",
-          break: "Any seat",
-          round2: "Any seat",
-          ended: "All done",
-          slide1: "All done",
-          slide2: "All done",
-        }
-  )[snapshot.state];
+  // The same wording the board and the panel use, so the phone cannot be
+  // calling this round 2 while the projector calls it round 3.
+  const statusLabel = phoneStageLabel(snapshot.state, shape);
 
   return (
     <div className="min-h-dvh bg-surface pb-24">
@@ -267,6 +279,31 @@ export function MemberApp({
                 />
               </div>
             </Step>
+          ) : snapshot.state === "categories" ? (
+            /* The round that collects seats rather than contacts. Its own
+               step rather than a mode of the contact form: nothing about
+               the form applies -- no seat to pick, no name, no company, no
+               scoring -- and the thing being asked for is a one-word
+               answer the room already has in its head. */
+            <Step key="categories" reduced={reduced}>
+              <TeamChip
+                identity={identity}
+                moving={movingTeam}
+                pending={isPending}
+                reduced={reduced}
+                onNotYou={notMe}
+                onMove={() => setMovingTeam((v) => !v)}
+                onPickTeam={(team) => identity && join(identity.name, team)}
+              />
+              <CategoryStep
+                snapshot={snapshot}
+                teams={allTeams}
+                pending={isPending}
+                error={error}
+                reduced={reduced}
+                onAdd={addCategory}
+              />
+            </Step>
           ) : !roundOpen ? (
             <Step key="hold" reduced={reduced}>
               <TeamChip
@@ -280,11 +317,18 @@ export function MemberApp({
               />
               <HoldingScreen
                 state={snapshot.state}
-                powerTeams={powerTeams && leaderboard}
+                scored={powerTeams && leaderboard}
+                categoryRound={shape.categoryRound}
                 seatCount={seatCount}
                 points={isTeamId(myTeam) ? (snapshot.points[myTeam] ?? 0) : 0}
-                round1Seconds={
-                  powerTeams ? snapshot.round1Seconds : snapshot.round2Seconds
+                // The clock shows the length of whatever starts next, which
+                // depends both on the chapter's shape and on where it is.
+                nextRoundSeconds={
+                  snapshot.state === "waiting" && shape.categoryRound
+                    ? snapshot.categorySeconds
+                    : powerTeams
+                      ? snapshot.round1Seconds
+                      : snapshot.round2Seconds
                 }
               />
             </Step>
@@ -303,7 +347,7 @@ export function MemberApp({
               <h2 className="mt-4 text-xl font-bold text-foreground">Step 1: pick a key seat</h2>
               <p className="mt-1 text-sm text-muted">
                 {snapshot.state === "round1"
-                  ? "Round 1 shows your own team's seats."
+                  ? "This round shows your own team's seats."
                   : `All ${seatCount} seats are open. Aim for the gaps.`}{" "}
                 Seats with {NAMES_PER_SEAT} names already score{" "}
                 <strong className="text-bni">triple points</strong>.
@@ -399,7 +443,11 @@ export function MemberApp({
             className="fixed inset-x-4 bottom-5 z-40 flex items-center justify-between rounded-2xl bg-[#1F7A3E] px-5 py-4 font-bold text-white shadow-[0_18px_40px_-20px_rgba(0,0,0,0.6)]"
           >
             <span className="text-base">{toast.text}</span>
-            <span className="text-2xl">+{toast.points}</span>
+            {/* The category round scores nothing, so "+0" would be a score
+                it does not have. */}
+            {toast.points > 0 ? (
+              <span className="text-2xl">+{toast.points}</span>
+            ) : null}
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -528,30 +576,216 @@ function TeamChip({
   );
 }
 
+/**
+ * The round that collects seats instead of contacts.
+ *
+ * Two ways in, and the order matters. The list comes first because almost
+ * everything a BNI room wants is on it, and a room of thirty typing
+ * "Commercial insurance broker" on phones against a two-minute clock
+ * produces four spellings of it on the wall. The free-text box comes second
+ * because the seat a chapter really needs is often the one nobody else
+ * thought of -- it just should not be the first thing somebody reaches for.
+ *
+ * What is already up there is shown as unavailable rather than hidden. A
+ * trade disappearing from the list the moment somebody else taps it reads as
+ * a bug on a phone; "already on the board" reads as the room agreeing.
+ */
+function CategoryStep({
+  snapshot,
+  teams,
+  pending,
+  error,
+  reduced,
+  onAdd,
+}: {
+  snapshot: WorkshopSnapshot;
+  teams: ReturnType<typeof useChapterTeams>;
+  pending: boolean;
+  error: string | null;
+  reduced: boolean;
+  onAdd: (name: string) => void;
+}) {
+  const seatCategories = useSeatCategories();
+  const [search, setSearch] = useState("");
+  const [typed, setTyped] = useState("");
+
+  // Everything already on the board, however it got there: the chapter's own
+  // seats and whatever the room has asked for so far.
+  const taken = new Set(
+    teams.flatMap((team) => team.seats.map((seat) => normaliseText(seat))),
+  );
+
+  const query = normaliseText(search);
+  const matches = (name: string) =>
+    query === "" || normaliseText(name).includes(query);
+
+  const groups = seatCategories
+    ? BNI_CATEGORIES.map((group) => ({
+        heading: teams.find((team) => team.id === group.teamId)?.name ?? "",
+        categories: group.categories.filter(matches),
+      })).filter((group) => group.categories.length > 0)
+    : [{ heading: "", categories: allBniCategories().filter(matches) }];
+
+  const typedIsNew = typed.trim().length >= 2 && !taken.has(normaliseText(typed));
+
+  return (
+    <div>
+      <h2 className="mt-4 text-xl font-bold text-foreground">
+        What do you want sitting in this room?
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        Tap the trades you&rsquo;d like in the chapter. They go straight onto
+        the board as open seats, and the next round is about who you know for
+        them. Add as many as you like.
+      </p>
+
+      {snapshot.addedSeats.length > 0 ? (
+        <p className="mt-3 rounded-xl bg-surface-muted px-4 py-2.5 text-sm font-semibold text-foreground">
+          {snapshot.addedSeats.length} asked for so far ·{" "}
+          <span className="font-normal text-muted">
+            {snapshot.addedSeats
+              .slice(-3)
+              .reverse()
+              .map((seat) => seat.name)
+              .join(", ")}
+          </span>
+        </p>
+      ) : null}
+
+      <AnimatePresence>
+        {error ? (
+          <motion.p
+            role="alert"
+            initial={reduced ? false : { opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="mt-3 rounded-xl bg-[#FDECEE] px-4 py-3 text-sm font-semibold text-[#A51A26]"
+          >
+            {error}
+          </motion.p>
+        ) : null}
+      </AnimatePresence>
+
+      <div className="mt-4 rounded-2xl border-2 border-dashed border-border bg-white p-4">
+        <p className="text-[13px] font-bold text-foreground">
+          Something not on the list?
+        </p>
+        <div className="mt-2 flex gap-2">
+          <input
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            placeholder="e.g. Sign language interpreter"
+            className="min-w-0 flex-1 rounded-xl border-[1.5px] border-[#BDBDC1] bg-white px-3 py-3 text-base outline-none transition focus:border-bni focus:ring-2 focus:ring-bni/25"
+          />
+          <button
+            type="button"
+            disabled={pending || !typedIsNew}
+            onClick={() => {
+              onAdd(typed);
+              setTyped("");
+            }}
+            className="shrink-0 rounded-xl bg-bni px-5 py-3 text-base font-bold text-white disabled:opacity-40"
+          >
+            Add
+          </button>
+        </div>
+      </div>
+
+      <label className="mt-5 block">
+        <span className="mb-1.5 block text-[13px] font-bold text-foreground">
+          Find a trade
+        </span>
+        <input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search the list"
+          className="w-full rounded-xl border-[1.5px] border-[#BDBDC1] bg-white px-3 py-3 text-base outline-none transition focus:border-bni focus:ring-2 focus:ring-bni/25"
+        />
+      </label>
+
+      {groups.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">
+          Nothing in the list matches that. Add it as your own above.
+        </p>
+      ) : (
+        <div className="mt-4 space-y-5">
+          {groups.map((group) => (
+            <div key={group.heading || "all"}>
+              {group.heading ? (
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.1em] text-ink-muted">
+                  {group.heading}
+                </p>
+              ) : null}
+              <div className="grid grid-cols-2 gap-2">
+                {group.categories.map((name) => {
+                  const already = taken.has(normaliseText(name));
+                  return (
+                    <motion.button
+                      key={name}
+                      type="button"
+                      disabled={pending || already}
+                      onClick={() => onAdd(name)}
+                      whileTap={reduced || already ? undefined : { scale: 0.97 }}
+                      className={`min-h-[3rem] rounded-xl border-2 px-3 py-2.5 text-left text-[13px] font-medium ${
+                        already
+                          ? "border-border bg-surface-muted text-muted"
+                          : "border-border bg-white text-foreground"
+                      }`}
+                    >
+                      {name}
+                      {already ? (
+                        <span className="mt-0.5 block text-[11px] font-semibold text-ink-muted">
+                          On the board
+                        </span>
+                      ) : null}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 function HoldingScreen({
   state,
-  powerTeams,
+  scored,
+  categoryRound,
   seatCount,
   points,
-  round1Seconds,
+  nextRoundSeconds,
 }: {
   state: WorkshopSnapshot["state"];
-  powerTeams: boolean;
+  /** Whether to show this member's team score, which not every night has. */
+  scored: boolean;
+  categoryRound: boolean;
   seatCount: number;
   points: number;
-  round1Seconds: number;
+  nextRoundSeconds: number;
 }) {
   const copy = {
     waiting: [
       "Get ready",
-      powerTeams
-        ? "Round 1 starts in a moment. Have your phone contacts handy."
+      // A chapter that collects its own seats does not open on contacts, so
+      // telling the room to have its contacts handy is telling it the wrong
+      // thing to be ready for.
+      categoryRound
+        ? "First we'll ask what you want sitting in this room. Contacts come after that."
         : "We start in a moment. Have your phone contacts handy.",
     ],
     break: [
       "Time's up!",
-      `Look at the big screen. Round 2 opens all ${seatCount} seats to everyone.`,
+      `Look at the big screen. The next round opens all ${seatCount} seats to everyone.`,
     ],
+    seatsReady: [
+      "Seats are set",
+      `Look at the big screen. ${seatCount} open ${seatCount === 1 ? "seat" : "seats"} to fill — have a think about who you know.`,
+    ],
+    categories: ["", ""],
     ended: ["Thank you!", "Every contact you added is on the list for a visitor invitation."],
     slide1: ["Thank you!", "Every contact you added is on the list for a visitor invitation."],
     slide2: ["Thank you!", "Every contact you added is on the list for a visitor invitation."],
@@ -560,7 +794,11 @@ function HoldingScreen({
   }[state];
 
   const display =
-    state === "waiting" ? formatClock(round1Seconds) : state === "break" ? "0:00" : "✓";
+    state === "waiting" || state === "seatsReady"
+      ? formatClock(nextRoundSeconds)
+      : state === "break"
+        ? "0:00"
+        : "✓";
 
   return (
     <div className="mt-10 text-center">
@@ -570,7 +808,7 @@ function HoldingScreen({
       {/* Team points mean nothing to a chapter that has no teams, nor to one
           that has switched scoring off -- and a member of either would be
           told their team has zero. */}
-      {powerTeams ? (
+      {scored ? (
         <p className="mt-6 text-sm text-muted">
           Your team has <strong className="text-foreground">{points}</strong>{" "}
           {points === 1 ? "point" : "points"}.
@@ -595,7 +833,8 @@ function SeatList({
   reduced: boolean;
   onPick: (pick: Chosen) => void;
 }) {
-  const chapterTeams = useChapterTeams();
+  // Tonight's list, which may include seats the room asked for an hour ago.
+  const chapterTeams = useSessionTeams(snapshot.addedSeats);
   const seatCategories = useSeatCategories();
   // Somebody with no power team has no "own team" to be restricted to, so
   // every seat is theirs to fill -- which is the whole shape of the night
@@ -765,8 +1004,9 @@ function ChosenSeat({
   onBack: () => void;
 }) {
   // The chapter's own seat name, not the constant's: this is the line the
-  // member reads back before they commit a contact to a seat.
-  const teams = useChapterTeams();
+  // member reads back before they commit a contact to a seat. Tonight's
+  // additions included, or a contact added to one would read as blank.
+  const teams = useSessionTeams(snapshot.addedSeats);
   const team = teams.find((candidate) => candidate.id === chosen.team) ?? getTeam(chosen.team);
   const isOther = chosen.index === OTHER_SEAT;
   const name = isOther ? `Other ${team?.name} contact` : (team?.seats[chosen.index] ?? "");

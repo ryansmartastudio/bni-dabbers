@@ -63,6 +63,7 @@ export default async function ChapterPage({ params }: PageProps<"/platform/[slug
           powerTeamsEnabled: settings.powerTeamsEnabled,
           seatCategoriesEnabled: settings.seatCategoriesEnabled,
           leaderboardEnabled: settings.leaderboardEnabled,
+          categoryRoundEnabled: settings.categoryRoundEnabled,
           tyfcbAmount: settings.tyfcbAmount,
           visitorRate: settings.visitorRate,
           conversionRate: settings.conversionRate,

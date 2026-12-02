@@ -7,8 +7,15 @@ import { db } from "@/db";
 import { workshopContacts, workshopParticipants, workshopSessions } from "@/db/schema";
 import { requireAdminSecretFor } from "@/lib/workshop/admin";
 import { promoteWorkshopSession } from "@/lib/crm/visitors";
-import { ROUND_DURATIONS, type WorkshopConstants } from "@/lib/workshop/config";
+import {
+  CATEGORY_ROUND_SECONDS,
+  ROUND_DURATIONS,
+  type WorkshopConstants,
+} from "@/lib/workshop/config";
 import { getLiveSession, resolveState, type WorkshopState } from "@/lib/workshop/session";
+import { getChapterTeams } from "@/lib/workshop/seats";
+import { canRemoveAskedSeat } from "@/lib/workshop/added-seats";
+import { removeSessionSeat } from "@/lib/workshop/session-seats";
 
 /**
  * Checks the secret against THIS chapter, and hands back the chapter.
@@ -51,6 +58,7 @@ export async function setWorkshopState(
   const patch: Record<string, unknown> = { state: next };
   // Starting a round stamps the server clock; every client derives its
   // countdown from this rather than trusting its own.
+  if (next === "categories") patch.categoryStartedAt = new Date();
   if (next === "round1") patch.round1StartedAt = new Date();
   if (next === "round2") patch.round2StartedAt = new Date();
 
@@ -64,6 +72,12 @@ export async function endRoundEarly(secret: string): Promise<Result> {
   const session = await getLiveSession(chapterId);
   const resolved = resolveState(session);
 
+  // The category round ends on the list the room just made, not on a
+  // scoreboard: the next thing anybody sees is the seats they asked for.
+  if (resolved.state === "categories") {
+    await bump(chapterId, session.id, { state: "seatsReady" });
+    return { ok: true };
+  }
   if (resolved.state === "round1") {
     await bump(chapterId, session.id, { state: "break" });
     return { ok: true };
@@ -89,6 +103,7 @@ export async function updateRoundLengths(
   secret: string,
   round1Seconds: number,
   round2Seconds: number,
+  categorySeconds?: number,
 ): Promise<Result> {
   const chapterId = await requireWorkshopAdmin(secret);
   const session = await getLiveSession(chapterId);
@@ -98,7 +113,53 @@ export async function updateRoundLengths(
   await bump(chapterId, session.id, {
     round1Seconds: clamp(round1Seconds, ROUND_DURATIONS.round1),
     round2Seconds: clamp(round2Seconds, ROUND_DURATIONS.round2),
+    // Left alone rather than defaulted when the panel does not ask for it,
+    // so a chapter that runs no category round cannot have its length reset
+    // by saving the two it does run.
+    ...(categorySeconds === undefined
+      ? {}
+      : { categorySeconds: clamp(categorySeconds, CATEGORY_ROUND_SECONDS) }),
   });
+  return { ok: true };
+}
+
+/**
+ * Takes one of the room's own suggestions back off the board.
+ *
+ * This round puts free text somebody typed on a projector, so the host has
+ * to be able to remove something daft -- or a trade the chapter is not
+ * allowed to have -- in front of the room.
+ *
+ * Refused once a contact round has started, and that is not timidity:
+ * removing a seat closes the gap behind it, and renumbering a seat that
+ * contacts are already filed against would quietly re-label somebody else's
+ * contact on the wall.
+ */
+export async function removeWorkshopCategory(
+  secret: string,
+  teamId: string,
+  seatIndex: number,
+): Promise<Result> {
+  const chapterId = await requireWorkshopAdmin(secret);
+  const session = await getLiveSession(chapterId);
+  const state = resolveState(session).state;
+
+  if (!canRemoveAskedSeat(state)) {
+    return {
+      ok: false,
+      error: "Seats can only be removed before the first contact round.",
+    };
+  }
+
+  const result = await removeSessionSeat({
+    sessionId: session.id,
+    chapterTeams: await getChapterTeams(chapterId),
+    teamId,
+    seatIndex,
+  });
+  if (!result.ok) return result;
+
+  await bump(chapterId, session.id, {});
   return { ok: true };
 }
 
@@ -119,6 +180,7 @@ async function handOverToFreshSession(session: {
   chapterId: string;
   round1Seconds: number;
   round2Seconds: number;
+  categorySeconds: number;
   constants: unknown;
   portalPassword: string | null;
 }) {
@@ -132,6 +194,7 @@ async function handOverToFreshSession(session: {
     chapterId: session.chapterId,
     round1Seconds: session.round1Seconds,
     round2Seconds: session.round2Seconds,
+    categorySeconds: session.categorySeconds,
     constants: session.constants as never,
     // Carried over so starting a new session doesn't lock members out of the
     // portal while they are still working the previous run's list.

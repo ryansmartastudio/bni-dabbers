@@ -7,6 +7,7 @@ import {
   type WorkshopSession,
 } from "@/db/schema";
 import {
+  CATEGORY_ROUND_SECONDS,
   DEFAULT_CONSTANTS,
   ROUND_DURATIONS,
   SINGLE_ROUND_SECONDS,
@@ -25,6 +26,25 @@ export function isRoundOpen(state: WorkshopState): boolean {
   return state === "round1" || state === "round2";
 }
 
+/**
+ * The one state in which the server accepts a CATEGORY.
+ *
+ * Separate from isRoundOpen rather than folded into it, because the two
+ * rounds collect different things and every caller of isRoundOpen means
+ * contacts. Folding them together would have let a phone post a contact
+ * during the category round, into a seat list that was still being written.
+ */
+export function isCategoryRoundOpen(state: WorkshopState): boolean {
+  return state === "categories";
+}
+
+/**
+ * Which of the two CONTACT rounds this is, for the stored round column.
+ *
+ * Still 1 or 2 whatever the room is calling them. The category round has no
+ * number here on purpose: it files nothing in workshop_contacts, and the
+ * export's two sheets are the two contact rounds.
+ */
 export function roundNumber(state: WorkshopState): 1 | 2 | null {
   if (state === "round1") return 1;
   if (state === "round2") return 2;
@@ -85,6 +105,7 @@ export async function getLiveSession(
       round2Seconds: powerTeams
         ? ROUND_DURATIONS.round2
         : SINGLE_ROUND_SECONDS,
+      categorySeconds: CATEGORY_ROUND_SECONDS,
       // Seeded from the chapter's own PALMS figures. Without this a new
       // chapter's first workshop would close by arguing from the shipped
       // defaults, which describe one particular chapter's returns.
@@ -133,6 +154,60 @@ export type TimedState = {
 };
 
 /**
+ * Anything that can be asked what time it is.
+ *
+ * The category columns are optional rather than required so the handful of
+ * places that build a session-shaped object to test the clock keep
+ * compiling; a session read from the database always has them.
+ */
+type Timed = Pick<
+  WorkshopSession,
+  "state" | "round1StartedAt" | "round2StartedAt" | "round1Seconds" | "round2Seconds"
+> & {
+  categoryStartedAt?: Date | null;
+  categorySeconds?: number | null;
+};
+
+/**
+ * The three timed states, and where each one lands when its clock runs out.
+ *
+ * A table rather than a chain of ifs because there are three of them now and
+ * the thing that matters is that every row says all three facts: which stamp
+ * starts it, how long it runs, and what the night becomes afterwards. A
+ * chain of ifs is where a third round gets added with a clock and no
+ * landing state, and the session simply stops.
+ */
+const CLOCKS: Partial<
+  Record<
+    WorkshopState,
+    {
+      startedAt: (session: Timed) => Date | null;
+      seconds: (session: Timed) => number;
+      next: WorkshopState;
+    }
+  >
+> = {
+  // The category round pauses on the list the room just made, so somebody
+  // can stand up and say "right -- these are your seats".
+  categories: {
+    startedAt: (session) => session.categoryStartedAt ?? null,
+    seconds: (session) => session.categorySeconds ?? CATEGORY_ROUND_SECONDS,
+    next: "seatsReady",
+  },
+  // Round 1 running out pauses for the explanation; round 2 ends the session.
+  round1: {
+    startedAt: (session) => session.round1StartedAt,
+    seconds: (session) => session.round1Seconds,
+    next: "break",
+  },
+  round2: {
+    startedAt: (session) => session.round2StartedAt,
+    seconds: (session) => session.round2Seconds,
+    next: "ended",
+  },
+};
+
+/**
  * Resolves the session's real state from the server clock.
  *
  * There is no scheduler: a round that has run out of time still reads as
@@ -141,35 +216,22 @@ export type TimedState = {
  * can never disagree about whether a round is open.
  */
 export function resolveState(
-  session: Pick<
-    WorkshopSession,
-    "state" | "round1StartedAt" | "round2StartedAt" | "round1Seconds" | "round2Seconds"
-  >,
+  session: Timed,
   now: Date = new Date(),
 ): TimedState {
   const state = session.state as WorkshopState;
+  const clock = CLOCKS[state];
+  if (!clock) return { state, secondsLeft: null, expired: false };
 
-  const started =
-    state === "round1"
-      ? session.round1StartedAt
-      : state === "round2"
-        ? session.round2StartedAt
-        : null;
-
+  const started = clock.startedAt(session);
   if (!started) return { state, secondsLeft: null, expired: false };
 
-  const total = state === "round1" ? session.round1Seconds : session.round2Seconds;
   const elapsed = Math.floor((now.getTime() - started.getTime()) / 1000);
-  const left = total - elapsed;
+  const left = clock.seconds(session) - elapsed;
 
   if (left > 0) return { state, secondsLeft: left, expired: false };
 
-  // Round 1 running out pauses for the explanation; round 2 ends the session.
-  return {
-    state: state === "round1" ? "break" : "ended",
-    secondsLeft: 0,
-    expired: true,
-  };
+  return { state: clock.next, secondsLeft: 0, expired: true };
 }
 
 /** Persists a state the clock has already moved past, so the board agrees. */

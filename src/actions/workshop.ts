@@ -9,9 +9,19 @@ import {
 import { joinWorkshop, leaveWorkshop } from "@/lib/workshop/participants";
 import { getWorkshopRoster } from "@/lib/workshop/roster";
 import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
-import { getLiveSession, resolveState, roundNumber } from "@/lib/workshop/session";
+import {
+  getLiveSession,
+  isCategoryRoundOpen,
+  resolveState,
+  roundNumber,
+} from "@/lib/workshop/session";
 import { getChapterTeams } from "@/lib/workshop/seats";
 import { chapterUsesPowerTeams } from "@/lib/workshop/power-teams";
+import { getBoardOptions } from "@/lib/workshop/board-options";
+import {
+  addSessionSeat,
+  getSessionTeams,
+} from "@/lib/workshop/session-seats";
 
 export type SubmitResponse = {
   ok: boolean;
@@ -38,11 +48,17 @@ export async function addWorkshopContact(
   }
 
   const chapterId = await getRequestChapterId();
-  const [blocked, teams, powerTeams] = await Promise.all([
+  const [blocked, chapterTeams, powerTeams] = await Promise.all([
     getBlockedNames(chapterId),
     getChapterTeams(chapterId),
     chapterUsesPowerTeams(chapterId),
   ]);
+
+  // The seats the room asked for tonight count as seats. Without them the
+  // bounds check below would refuse every contact added to one -- the member
+  // would be tapping a seat the board is showing and being told to pick a
+  // seat.
+  const teams = await getSessionTeams(chapterTeams, session.id);
 
   // Round 1 is own-team only; the client hides other teams but the server
   // decides. A chapter without power teams has no own team, and no round 1
@@ -71,6 +87,59 @@ export async function addWorkshopContact(
   };
 }
 
+
+export type CategoryResponse = {
+  ok: boolean;
+  error?: string;
+  /** The seat as it went on the board, which may not be how it was typed. */
+  name?: string;
+};
+
+/**
+ * Adds one trade the room wants sitting in it.
+ *
+ * The round is re-checked here against the server clock for the same reason
+ * contacts are: a phone that lagged past the buzzer must not slip a seat onto
+ * a list the room has already been shown.
+ *
+ * The TEAM is never taken from the request. The phone knows which group it
+ * showed the member, but a seat's team decides which members may fill it in
+ * the own-team round, so it is worked out on the server from the trade's own
+ * name -- and for most of the traffic that means the predefined list
+ * answering for itself.
+ */
+export async function addWorkshopCategory(
+  name: string,
+  submitterName?: string,
+): Promise<CategoryResponse> {
+  const chapterId = await getRequestChapterId();
+  const session = await getLiveSession(chapterId);
+  const resolved = resolveState(session);
+
+  if (!isCategoryRoundOpen(resolved.state)) {
+    return {
+      ok: false,
+      error: "That round has closed. Look at the big screen.",
+    };
+  }
+
+  // Belt and braces: a chapter that never asked for this round cannot be in
+  // that state, but a seat list is what the rest of the night runs on.
+  const options = await getBoardOptions(chapterId);
+  if (!options.categoryRound) {
+    return { ok: false, error: "This chapter isn't collecting seats tonight." };
+  }
+
+  const result = await addSessionSeat({
+    sessionId: session.id,
+    chapterTeams: await getChapterTeams(chapterId),
+    name,
+    addedBy: submitterName ?? null,
+  });
+
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, name: result.seat.name };
+}
 
 /**
  * Signs a member into the room so the board can show who is here.

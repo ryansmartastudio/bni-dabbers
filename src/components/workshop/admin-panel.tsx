@@ -7,6 +7,7 @@ import {
   endRoundEarly,
   endWorkshopSession,
   promoteSessionToCrm,
+  removeWorkshopCategory,
   resetWorkshop,
   setPortalPassword,
   setWorkshopState,
@@ -17,11 +18,14 @@ import {
 import { AdminTabs } from "@/components/workshop/admin-tabs";
 import { formatClock, useSnapshot } from "@/components/workshop/use-snapshot";
 import { stagesFor, type WorkshopConstants } from "@/lib/workshop/config";
+import { adminStageLabel, nextStage } from "@/lib/workshop/stage-copy";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
 import {
+  useCategoryRound,
   useChapterName,
   useChapterTeams,
+  useNightShape,
   usePowerTeams,
 } from "@/components/workshop/teams-context";
 
@@ -38,16 +42,6 @@ type AdminPanelProps = {
   /** "" on the workshop subdomain, "/workshop" on the main-domain fallback. */
   basePath: string;
   portalPassword: string;
-};
-
-const STATE_LABEL: Record<WorkshopState, string> = {
-  waiting: "Waiting to start",
-  round1: "Round 1 running",
-  break: "Between rounds",
-  round2: "Round 2 running",
-  ended: "Ended — total revealed",
-  slide1: "Slide 1 — why we grow",
-  slide2: "Slide 2 — what it means",
 };
 
 /**
@@ -75,6 +69,13 @@ export function AdminPanel({
   const chapterName = useChapterName();
   const teams = useChapterTeams();
   const powerTeams = usePowerTeams();
+  const categoryRound = useCategoryRound();
+  // The round names come from one place now, because the numbering moves:
+  // with the category round on, the own-team round is round 2. A panel
+  // naming them for itself would eventually say something the projector
+  // does not.
+  const shape = useNightShape();
+  const label = (stage: WorkshopState) => adminStageLabel(stage, shape);
   const { snapshot, secondsLeft } = useSnapshot(initial, POLL_MS);
   const [isPending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
@@ -129,6 +130,9 @@ export function AdminPanel({
 
   const state = snapshot.state;
   const roundOpen = state === "round1" || state === "round2";
+  // The category round can be ended early too -- it is the round most likely
+  // to need it, because a room runs out of ideas before it runs out of clock.
+  const clockRunning = roundOpen || state === "categories";
 
   // Only one button is ever the right next move; it is the one highlighted.
   // Ending is offered once there is something to end: a round has started, or
@@ -136,18 +140,7 @@ export function AdminPanel({
   const canEnd = state !== "ended" && (state !== "waiting" || totalContacts > 0);
   const showSessionControls = canEnd || state !== "waiting";
 
-  const next: { label: string; state: WorkshopState } | null =
-    state === "waiting"
-      ? powerTeams
-        ? { label: "Start round 1", state: "round1" }
-        : { label: "Start the round", state: "round2" }
-      : state === "break"
-        ? { label: "Start round 2", state: "round2" }
-        : state === "ended"
-          ? { label: "Show slide 1 — why we grow", state: "slide1" }
-          : state === "slide1"
-            ? { label: "Show slide 2 — what it means", state: "slide2" }
-            : null;
+  const next = nextStage(state, shape);
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
@@ -168,12 +161,12 @@ export function AdminPanel({
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div>
             <p className="marketing-eyebrow">Now</p>
-            <p className="mt-1 text-2xl font-bold text-foreground">{STATE_LABEL[state]}</p>
+            <p className="mt-1 text-2xl font-bold text-foreground">{label(state)}</p>
           </div>
           <div className="text-right">
             <p className="marketing-eyebrow">Clock</p>
             <p className="workshop-timer mt-1 text-foreground">
-              {roundOpen ? formatClock(secondsLeft) : "—"}
+              {clockRunning ? formatClock(secondsLeft) : "—"}
             </p>
           </div>
           <div className="text-right">
@@ -212,7 +205,7 @@ export function AdminPanel({
 
       {showSessionControls ? (
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          {roundOpen ? (
+          {clockRunning ? (
             <AdminButton
               label="End this round early"
               disabled={isPending}
@@ -251,25 +244,32 @@ export function AdminPanel({
             here restarts its clock.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            {stagesFor(powerTeams).map((stage) => (
+            {stagesFor(powerTeams, categoryRound).map((stage) => (
               <button
                 key={stage}
                 type="button"
                 disabled={isPending || stage === state}
-                onClick={() =>
-                  run(STATE_LABEL[stage], () => setWorkshopState(secret, stage))
-                }
+                onClick={() => run(label(stage), () => setWorkshopState(secret, stage))}
                 className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition disabled:opacity-100 ${
                   stage === state
                     ? "bg-bni text-white"
                     : "border border-border bg-white text-foreground hover:border-foreground disabled:opacity-50"
                 }`}
               >
-                {STATE_LABEL[stage]}
+                {label(stage)}
               </button>
             ))}
           </div>
         </div>
+      ) : null}
+
+      {categoryRound && (state === "categories" || state === "seatsReady") ? (
+        <AskedSeats
+          secret={secret}
+          snapshot={snapshot}
+          disabled={isPending}
+          onRun={run}
+        />
       ) : null}
 
       {confirming === "end" ? (
@@ -403,6 +403,7 @@ export function AdminPanel({
           secret={secret}
           snapshot={snapshot}
           powerTeams={powerTeams}
+          categoryRound={categoryRound}
           disabled={isPending}
           onRun={run}
         />
@@ -500,6 +501,78 @@ export function AdminPanel({
   );
 }
 
+/**
+ * What the room has asked for, with a way to take one back off.
+ *
+ * This round puts free text somebody typed onto a projector in front of
+ * thirty people, so whoever is driving has to be able to remove something
+ * daft -- or a trade the chapter is not allowed to have -- without stopping
+ * the session. The panel is the only place that can offer it: the board has
+ * no input and the phones belong to the room.
+ *
+ * Only while the seats are still being collected. Once a contact round has
+ * started the server refuses it anyway, because removing a seat renumbers
+ * the ones after it and there would be contacts filed against them.
+ */
+function AskedSeats({
+  secret,
+  snapshot,
+  disabled,
+  onRun,
+}: {
+  secret: string;
+  snapshot: WorkshopSnapshot;
+  disabled: boolean;
+  onRun: (label: string, action: () => Promise<{ ok: boolean; error?: string }>) => void;
+}) {
+  const asked = snapshot.addedSeats;
+
+  return (
+    <div className="mt-2 rounded-2xl border border-border bg-white p-5">
+      <p className="marketing-eyebrow">The seats the room asked for</p>
+      <p className="mt-1 text-sm text-muted">
+        {asked.length === 0
+          ? "Nothing yet. These appear as members add them, and go onto the board straight away."
+          : `${asked.length} so far, on the board already. Remove anything that shouldn't be up there — only until the first contact round starts.`}
+      </p>
+      {asked.length > 0 ? (
+        <ul className="mt-3 space-y-1.5">
+          {asked.map((seat) => (
+            <li
+              key={`${seat.teamId}:${seat.seatIndex}`}
+              className="flex items-center justify-between gap-3 rounded-lg bg-surface-muted px-3 py-2"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-foreground">
+                  {seat.name}
+                </span>
+                {seat.addedBy ? (
+                  <span className="block truncate text-xs text-muted">
+                    {seat.addedBy}
+                  </span>
+                ) : null}
+              </span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() =>
+                  onRun(`${seat.name} removed`, () =>
+                    removeWorkshopCategory(secret, seat.teamId, seat.seatIndex),
+                  )
+                }
+                className="shrink-0 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-60"
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+
 /** A titled group, so the page reads as three stages rather than one long list. */
 function Section({
   title,
@@ -564,52 +637,74 @@ function RoundLengths({
   secret,
   snapshot,
   powerTeams,
+  categoryRound,
   disabled,
   onRun,
 }: {
   secret: string;
   snapshot: WorkshopSnapshot;
   powerTeams: boolean;
+  categoryRound: boolean;
   disabled: boolean;
   onRun: (label: string, action: () => Promise<{ ok: boolean; error?: string }>) => void;
 }) {
+  const [cat, setCat] = useState(String(snapshot.categorySeconds));
   const [r1, setR1] = useState(String(snapshot.round1Seconds));
   const [r2, setR2] = useState(String(snapshot.round2Seconds));
+
+  // One, two or three boxes, in the order the night runs them, labelled with
+  // the number the room will hear. A chapter running all three sees three.
+  const rounds = [
+    ...(categoryRound
+      ? [{ key: "cat", label: "Naming the seats", value: cat, set: setCat }]
+      : []),
+    ...(powerTeams
+      ? [{ key: "r1", label: "Own team seats", value: r1, set: setR1 }]
+      : []),
+    {
+      key: "r2",
+      label:
+        powerTeams || categoryRound ? "Any seat" : "Seconds on the clock",
+      value: r2,
+      set: setR2,
+    },
+  ];
 
   return (
     <div className="mt-3 rounded-2xl border border-border bg-white p-5">
       <h3 className="text-base font-bold text-foreground">
-        {powerTeams ? "Round lengths" : "Round length"}
+        {rounds.length === 1 ? "Round length" : "Round lengths"}
       </h3>
       <div className="mt-3 flex flex-wrap items-end gap-3">
-        {powerTeams ? (
-          <label className="block">
-            <span className="mb-1 block text-xs font-semibold text-muted">Round 1</span>
+        {rounds.map((round, index) => (
+          <label key={round.key} className="block">
+            <span className="mb-1 block text-xs font-semibold text-muted">
+              {rounds.length === 1
+                ? round.label
+                : `${index + 1}. ${round.label}`}
+            </span>
             <input
-              value={r1}
-              onChange={(e) => setR1(e.target.value)}
+              value={round.value}
+              onChange={(event) => round.set(event.target.value)}
               inputMode="numeric"
               className="w-28 rounded-lg border border-border px-3 py-2 text-sm"
             />
           </label>
-        ) : null}
-        <label className="block">
-          <span className="mb-1 block text-xs font-semibold text-muted">
-            {powerTeams ? "Round 2" : "Seconds on the clock"}
-          </span>
-          <input
-            value={r2}
-            onChange={(e) => setR2(e.target.value)}
-            inputMode="numeric"
-            className="w-28 rounded-lg border border-border px-3 py-2 text-sm"
-          />
-        </label>
+        ))}
         <button
           type="button"
           disabled={disabled}
           onClick={() =>
             onRun("Round lengths saved", () =>
-              updateRoundLengths(secret, Number(r1), Number(r2)),
+              updateRoundLengths(
+                secret,
+                Number(r1),
+                Number(r2),
+                // Left out rather than sent when the chapter runs no
+                // category round, so saving the rounds it does run cannot
+                // quietly reset a length it is not being shown.
+                categoryRound ? Number(cat) : undefined,
+              ),
             )
           }
           className="rounded-lg bg-foreground px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"

@@ -22,12 +22,16 @@ import {
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import type { WorkshopState } from "@/lib/workshop/session";
 import {
+  useCategoryRound,
   useChapterName,
   useChapterTeams,
   useLeaderboard,
+  useNightShape,
   usePowerTeams,
   useSeatCategories,
+  useSessionTeams,
 } from "@/components/workshop/teams-context";
+import { boardStageLabel } from "@/lib/workshop/stage-copy";
 
 const POLL_MS = 1000;
 
@@ -85,6 +89,8 @@ export function Board({
   // Read up here because the arrow keys below need it: which stages this
   // chapter walks through depends on whether it has power teams at all.
   const powerTeams = usePowerTeams();
+  const categoryRound = useCategoryRound();
+  const shape = useNightShape();
   const seatCategories = useSeatCategories();
   const leaderboard = useLeaderboard();
 
@@ -110,8 +116,9 @@ export function Board({
   );
 
   // The chapter's own walk: a chapter with no power teams never enters
-  // round 1 or the break, because it has no teams to divide the room by.
-  const sequence = stagesFor(powerTeams);
+  // round 1 or the break, because it has no teams to divide the room by,
+  // and only a chapter that asked for it opens by collecting categories.
+  const sequence = stagesFor(powerTeams, categoryRound);
 
   const forward = useCallback(() => {
     const state = snapshot.state;
@@ -153,7 +160,10 @@ export function Board({
     return () => clearTimeout(id);
   }, [snapshot.milestones]);
 
-  const teams = useChapterTeams();
+  // The chapter's seats plus whatever the room added tonight. From the
+  // polled payload rather than the context, because seats arrive while this
+  // screen is already up on the wall.
+  const teams = useSessionTeams(snapshot.addedSeats);
   const chapterName = useChapterName();
   // The gold ring marks the team in front, so it belongs to the scoring
   // toggle rather than to having teams at all: a chapter with teams that has
@@ -163,39 +173,38 @@ export function Board({
       ? Math.max(...teams.map((t) => snapshot.points[t.id] ?? 0))
       : 0;
   const roundOpen = snapshot.state === "round1" || snapshot.state === "round2";
+  // The category round has a clock of its own, so the countdown ticks for it
+  // too -- it is a round the room is racing, not a pause.
+  const clockRunning = roundOpen || snapshot.state === "categories";
   const latest = snapshot.recent[0];
 
-  // Without power teams there is no round one to be in the middle of, and
-  // no "own team" to be held to, so the labels stop naming either.
-  const roundLabel = (
-    powerTeams
-      ? {
-          waiting: "Round 1 · own team seats",
-          round1: "Round 1 · own team seats",
-          break: "Next: round 2 · any seat",
-          round2: "Round 2 · any seat",
-          ended: "Final scores",
-          slide1: "Final scores",
-          slide2: "Final scores",
-        }
-      : {
-          waiting: "Ready to start",
-          round1: "Any seat",
-          break: "Any seat",
-          round2: "Any seat",
-          ended: "The room's total",
-          slide1: "The room's total",
-          slide2: "The room's total",
-        }
-  )[snapshot.state];
+  // One shared source for what the rounds are called, because the numbering
+  // moves: with the category round on, the own-team round is round 2 and the
+  // free-for-all is round 3. Three hand-written maps could not be relied on
+  // to agree about that, and the projector disagreeing with the host is the
+  // kind of thing a room notices.
+  const roundLabel = boardStageLabel(snapshot.state, shape);
 
-  const displayClock = roundOpen
+  // Waiting and the pauses show the length of the round they are about to
+  // start, so the room can see what it is in for. Which round that is
+  // depends on the chapter's shape.
+  const displayClock = clockRunning
     ? formatClock(secondsLeft)
     : snapshot.state === "waiting"
-      ? formatClock(snapshot.round1Seconds)
-      : snapshot.state === "break"
-        ? formatClock(snapshot.round2Seconds)
-        : "0:00";
+      ? formatClock(
+          categoryRound
+            ? snapshot.categorySeconds
+            : powerTeams
+              ? snapshot.round1Seconds
+              : snapshot.round2Seconds,
+        )
+      : snapshot.state === "seatsReady"
+        ? formatClock(
+            powerTeams ? snapshot.round1Seconds : snapshot.round2Seconds,
+          )
+        : snapshot.state === "break"
+          ? formatClock(snapshot.round2Seconds)
+          : "0:00";
 
   return (
     <div className="workshop-board">
@@ -232,7 +241,7 @@ export function Board({
           <p className="workshop-board-round">{roundLabel}</p>
           <p
             className={`workshop-board-clock ${
-              roundOpen && secondsLeft !== null && secondsLeft <= 30 ? "text-bni" : ""
+              clockRunning && secondsLeft !== null && secondsLeft <= 30 ? "text-bni" : ""
             }`}
           >
             {displayClock}
@@ -528,12 +537,17 @@ function BoardOverlay({
 }) {
   const powerTeams = usePowerTeams();
   const scored = useLeaderboard();
-  const overlayTeams = useChapterTeams();
+  const shape = useNightShape();
+  // Tonight's seats, not just the chapter's: the count in "all N seats are
+  // now open" is wrong the moment the room has added any.
+  const overlayTeams = useSessionTeams(snapshot.addedSeats);
   const roomTarget = chapterTargetFor(overlayTeams);
   // Twenty was this app's first chapter. Every chapter sets its own now.
   const seatCount = overlayTeams.reduce((n, team) => n + team.seats.length, 0);
   const show =
     snapshot.state === "waiting" ||
+    snapshot.state === "categories" ||
+    snapshot.state === "seatsReady" ||
     snapshot.state === "break" ||
     snapshot.state === "ended";
   if (!show) return null;
@@ -548,9 +562,24 @@ function BoardOverlay({
     >
       {snapshot.state === "waiting" ? (
         <Lobby snapshot={snapshot} joinUrl={joinUrl} reduced={reduced} />
+      ) : snapshot.state === "categories" ? (
+        <CategoryCollection snapshot={snapshot} reduced={reduced} />
+      ) : snapshot.state === "seatsReady" ? (
+        <SeatsAgreed
+          snapshot={snapshot}
+          seatCount={seatCount}
+          nextLabel={
+            powerTeams
+              ? boardStageLabel("round1", shape)
+              : boardStageLabel("round2", shape)
+          }
+          reduced={reduced}
+        />
       ) : snapshot.state === "break" ? (
         <>
-          <h2>{powerTeams ? "Round 2: any seat" : "Any seat"}</h2>
+          <h2>
+            {boardStageLabel("round2", shape).replace(" · ", ": ")}
+          </h2>
           <p>
             All {seatCount} seats are now open to everyone.
             {powerTeams ? " Fill the gaps for other teams." : " Fill the gaps."} Seats
@@ -582,6 +611,121 @@ function BoardOverlay({
         </>
       ) : null}
     </motion.div>
+  );
+}
+
+
+/**
+ * The round where the room says what it wants sitting in it.
+ *
+ * The list IS the slide. Nothing else is on this screen, because the thing
+ * that makes this round work is thirty people watching their own suggestion
+ * appear on the wall with their name under it -- which is also why the name
+ * is there rather than just the trade.
+ *
+ * Newest first. Alphabetical would be tidier and would move every chip
+ * every time one landed, which on a projector reads as a page reloading.
+ */
+function CategoryCollection({
+  snapshot,
+  reduced,
+}: {
+  snapshot: WorkshopSnapshot;
+  reduced: boolean;
+}) {
+  const asked = [...snapshot.addedSeats].reverse();
+
+  return (
+    <>
+      <h2>What do you want sitting in this room?</h2>
+      <p>
+        Pick a trade on your phone, or type one of your own. These become open
+        seats for the rest of the session.
+      </p>
+      {asked.length === 0 ? (
+        <p className="workshop-board-progress">
+          Nothing yet. The first one goes up here.
+        </p>
+      ) : (
+        <>
+          <span className="workshop-board-asks-count">
+            <Odometer value={asked.length} />
+          </span>
+          <ul className="workshop-board-asks">
+            <AnimatePresence initial={false}>
+              {asked.map((seat, index) => (
+                <motion.li
+                  key={`${seat.teamId}:${seat.seatIndex}`}
+                  layout={!reduced}
+                  initial={reduced ? false : { opacity: 0, scale: 0.92 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className={`workshop-board-ask ${index === 0 ? "is-new" : ""}`}
+                >
+                  <b>{seat.name}</b>
+                  <span>{seat.addedBy ?? "\u00a0"}</span>
+                </motion.li>
+              ))}
+            </AnimatePresence>
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+
+/**
+ * The pause between naming the seats and filling them.
+ *
+ * Worth a screen of its own rather than rolling straight into the next
+ * round. The room has just written the board, and somebody has to be able to
+ * stand in front of it and say "right -- these are your seats, now who do
+ * you know?". Going straight to a clock would waste the one moment where
+ * everybody is looking at a list they feel responsible for.
+ */
+function SeatsAgreed({
+  snapshot,
+  seatCount,
+  nextLabel,
+  reduced,
+}: {
+  snapshot: WorkshopSnapshot;
+  seatCount: number;
+  nextLabel: string;
+  reduced: boolean;
+}) {
+  const added = snapshot.addedSeats;
+
+  return (
+    <>
+      <h2>
+        {added.length === 0
+          ? "These are the seats"
+          : `${added.length} ${added.length === 1 ? "seat" : "seats"} you asked for`}
+      </h2>
+      <p>
+        {seatCount} open {seatCount === 1 ? "seat" : "seats"} on the board now.
+        Next up: {nextLabel.replace(/^Next: /, "").toLowerCase()} — who do you
+        know for them?
+      </p>
+      {added.length > 0 ? (
+        <ul className="workshop-board-asks">
+          {added.map((seat, index) => (
+            <motion.li
+              key={`${seat.teamId}:${seat.seatIndex}`}
+              initial={reduced ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: reduced ? 0 : index * 0.05 }}
+              className="workshop-board-ask"
+            >
+              <b>{seat.name}</b>
+              <span>{seat.addedBy ?? "\u00a0"}</span>
+            </motion.li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   );
 }
 

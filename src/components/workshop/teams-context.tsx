@@ -2,6 +2,11 @@
 
 import { createContext, useContext } from "react";
 import { TEAMS, type Team } from "@/lib/workshop/config";
+import {
+  mergeSessionSeats,
+  type SessionSeat,
+} from "@/lib/workshop/added-seats";
+import type { NightShape } from "@/lib/workshop/stage-copy";
 
 /**
  * The chapter's own seat names, for everything on the night.
@@ -50,6 +55,16 @@ const SeatCategoriesContext = createContext<boolean>(true);
 const LeaderboardContext = createContext<boolean>(true);
 
 /**
+ * Whether the night opens with a round that collects categories.
+ *
+ * The one option that changes how many rounds there are, so every screen
+ * that names a round has to know it: with this on, the own-team round is
+ * "round 2" and the free-for-all is "round 3". Defaults to off -- no chapter
+ * gets an extra round because a context appeared.
+ */
+const CategoryRoundContext = createContext<boolean>(false);
+
+/**
  * The chapter's own name, for everything the room reads.
  *
  * Every screen on the night said "BNI Dabbers" in plain text. Harmless while
@@ -63,6 +78,7 @@ export function ChapterTeamsProvider({
   powerTeams = true,
   seatCategories = true,
   leaderboard = true,
+  categoryRound = false,
   chapterName = "",
   children,
 }: {
@@ -70,6 +86,7 @@ export function ChapterTeamsProvider({
   powerTeams?: boolean;
   seatCategories?: boolean;
   leaderboard?: boolean;
+  categoryRound?: boolean;
   chapterName?: string;
   children: React.ReactNode;
 }) {
@@ -78,9 +95,11 @@ export function ChapterTeamsProvider({
       <PowerTeamsContext.Provider value={powerTeams}>
         <SeatCategoriesContext.Provider value={seatCategories}>
           <LeaderboardContext.Provider value={leaderboard}>
-            <ChapterNameContext.Provider value={chapterName}>
-              {children}
-            </ChapterNameContext.Provider>
+            <CategoryRoundContext.Provider value={categoryRound}>
+              <ChapterNameContext.Provider value={chapterName}>
+                {children}
+              </ChapterNameContext.Provider>
+            </CategoryRoundContext.Provider>
           </LeaderboardContext.Provider>
         </SeatCategoriesContext.Provider>
       </PowerTeamsContext.Provider>
@@ -96,6 +115,37 @@ export function useSeatCategories(): boolean {
 /** Is the night scored? */
 export function useLeaderboard(): boolean {
   return useContext(LeaderboardContext);
+}
+
+/** Does the night open by asking the room what it wants in it? */
+export function useCategoryRound(): boolean {
+  return useContext(CategoryRoundContext);
+}
+
+/**
+ * The two facts that decide what the rounds are called, together.
+ *
+ * Every screen that names a round needs both, and reading them as a pair is
+ * what stops one component numbering the rounds differently from the next.
+ */
+export function useNightShape(): NightShape {
+  return {
+    powerTeams: useContext(PowerTeamsContext),
+    categoryRound: useContext(CategoryRoundContext),
+  };
+}
+
+/**
+ * The chapter's seats with tonight's additions, live.
+ *
+ * The context is fetched when the page loads, and the category round adds
+ * seats while every screen is already open -- so the polled snapshot is the
+ * only thing that knows about a seat added two minutes ago. Merging is
+ * idempotent, so this is also correct on the server-rendered first paint,
+ * where the context already has them.
+ */
+export function useSessionTeams(added: readonly SessionSeat[]): Team[] {
+  return mergeSessionSeats(useContext(ChapterTeamsContext), added);
 }
 
 /** The chapter's name, or "" if it could not be read. Never another one's. */
