@@ -153,8 +153,17 @@ async function main() {
       outbox[0]?.text.includes("amy@example.test") === true);
     check("so does the HTML",
       outbox[0]?.html.includes("amy@example.test") === true);
-    check("it links to the CRM subdomain",
-      outbox[0]?.html.includes("https://crm.bnidabbers.co.uk") === true);
+    // This check used to assert the opposite -- that every link pointed at
+    // the FIRST chapter's CRM -- which is how the bug survived a suite. Ten
+    // Saltline members were welcomed with three links to Dabbers' pipeline,
+    // including the sign-up link, before anybody read one.
+    check("every link is on THIS chapter's own CRM",
+      outbox[0]?.html.includes(`https://${slug}-crm.`) === true,
+      outbox[0]?.html.match(/https:\/\/[^"'\s]+/)?.[0]);
+    check("and not one of them mentions another chapter",
+      outbox[0]?.html.includes("crm.bnidabbers.co.uk") === false);
+    check("nor does the plain text version",
+      outbox[0]?.text.includes("crm.bnidabbers.co.uk") === false);
     // The whole point of the rewrite: a member with no account must land on
     // sign-up, not on a sign-in form asking for a password they never set.
     check("the main button goes to sign-up",
@@ -165,8 +174,9 @@ async function main() {
       outbox[0]?.text.toLowerCase().includes("you have not got a password yet") === true);
     check("but somebody who already has one still gets a way in",
       outbox[0]?.text.includes("Already set one up?") === true);
-    check("and to the toolkit",
-      outbox[0]?.html.includes("https://crm.bnidabbers.co.uk/toolkit") === true);
+    check("and to the toolkit, on this chapter's host too",
+      outbox[0]?.html.includes(`https://${slug}-crm.`) === true &&
+        outbox[0]?.html.includes("/toolkit") === true);
     check("no unresolved template holes",
       !/\$\{|\{\{|undefined|NaN/.test(outbox[0]?.html ?? "undefined"));
 

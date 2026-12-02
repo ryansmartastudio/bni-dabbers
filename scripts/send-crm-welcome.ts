@@ -17,8 +17,8 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../src/db";
 import { crmVisitors, members } from "../src/db/schema";
-import { getDefaultChapterId } from "../src/lib/chapters";
-import { getCrmSignUpUrl, getCrmUrl } from "../src/lib/crm-host";
+import { getSiteChapter } from "../src/lib/chapters";
+import { chapterCrmSignUpUrl, chapterCrmUrl } from "../src/lib/crm-host";
 import { buildCrmWelcomeEmail } from "../src/lib/email/crm-welcome-email";
 import {
   getResendFromEmail,
@@ -47,8 +47,14 @@ async function main() {
     throw new Error("Pass one of --to or --all, not both.");
   }
 
-  const chapterId = await getDefaultChapterId();
+  // This script only ever ran for this deployment's own chapter, which was
+  // fine while there was one. Now that there are more, it says so rather
+  // than quietly meaning "the first one" -- and the links it builds come
+  // from that chapter's own address.
+  const chapter = await getSiteChapter();
+  const chapterId = chapter.id;
   const settings = await getChapterSettingsFor(chapterId);
+  console.log(`Chapter: ${chapter.name} (${chapter.slug})`);
 
   // The figures quoted in the email, read now so they are true when it lands.
   const [counts] = await db
@@ -110,9 +116,9 @@ async function main() {
     const email = buildCrmWelcomeEmail({
       settings,
       member,
-      crmUrl: getCrmUrl("/"),
-      signUpUrl: getCrmSignUpUrl(),
-      toolkitUrl: getCrmUrl("/toolkit"),
+      crmUrl: chapterCrmUrl(chapter.slug),
+      signUpUrl: chapterCrmSignUpUrl(chapter.slug),
+      toolkitUrl: chapterCrmUrl(chapter.slug, "/toolkit"),
       unclaimedCount: counts?.unclaimed ?? 0,
       totalCount: counts?.total ?? 0,
     });

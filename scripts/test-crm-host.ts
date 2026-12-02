@@ -4,10 +4,10 @@
  */
 import {
   CRM_HOST,
-  getCrmSignUpUrl,
+  chapterCrmSignUpUrl,
   isCrmAuthPassthroughPath,
   isCrmMemberPassthroughPath,
-  getCrmUrl,
+  chapterCrmUrl,
   isCrmAdminPath,
   isCrmHost,
   isCrmPath,
@@ -64,10 +64,34 @@ check("reminder links do not", !isCrmAdminPath("/crm/r/abc/yes"));
 check("a lookalike does not slip in", !isCrmAdminPath("/crm/reportsomething"));
 
 console.log("\nLinks that go in emails");
-check("the root link is the host", getCrmUrl() === `https://${CRM_HOST}`);
-check("a reminder link is clean", getCrmUrl("/r/tok/yes") === `https://${CRM_HOST}/r/tok/yes`);
-check("a missing slash is added", getCrmUrl("r/tok/no") === `https://${CRM_HOST}/r/tok/no`);
-check("no double slash", !getCrmUrl("/r/tok/yes").includes("co.uk//"));
+// Every one of these is built from a CHAPTER now. The old form took a path
+// and nothing else, from one env value naming the first chapter's CRM -- so
+// ten members of the second chapter were welcomed to the CRM with three
+// links to somebody else's. The slug is required, because a default here is
+// precisely what shipped.
+const SITE = "dabbers";
+check("the root link is the chapter's host",
+  chapterCrmUrl(SITE) === `https://${CRM_HOST}`);
+check("a reminder link is clean",
+  chapterCrmUrl(SITE, "/r/tok/yes") === `https://${CRM_HOST}/r/tok/yes`);
+check("a missing slash is added",
+  chapterCrmUrl(SITE, "r/tok/no") === `https://${CRM_HOST}/r/tok/no`);
+check("no double slash", !chapterCrmUrl(SITE, "/r/tok/yes").includes("co.uk//"));
+
+// The bug, as a test: another chapter's links must not mention this one.
+const other = chapterCrmUrl("saltline", "/r/tok/yes");
+check("another chapter's link is on ITS OWN host",
+  other.startsWith("https://saltline-crm."), other);
+check("and nowhere in it does the first chapter appear",
+  !other.includes("bnidabbers"), other);
+check("its toolkit link too",
+  !chapterCrmUrl("saltline", "/toolkit").includes("bnidabbers"));
+check("and its sign-up link, which is the one that creates an account",
+  !chapterCrmSignUpUrl("saltline").includes("bnidabbers"),
+  chapterCrmSignUpUrl("saltline"));
+// The first chapter keeps the address that is already in people's inboxes.
+check("while the site chapter keeps its original address",
+  chapterCrmUrl(SITE).includes(CRM_HOST));
 // What an email link resolves to once the proxy has rewritten it.
 check("an email link lands on a real route",
   toCrmPath("/r/tok/yes") === "/crm/r/tok/yes" && isCrmReminderPath(toCrmPath("/r/tok/yes")));
@@ -130,7 +154,7 @@ check("without it, the holding page is a 404 route",
   toCrmPath("/my-profile") === "/crm/my-profile");
 
 console.log("\nWhere a brand-new member is sent");
-const signUp = getCrmSignUpUrl();
+const signUp = chapterCrmSignUpUrl(SITE);
 // Pointing at the board bounces somebody with no account to /sign-in, which
 // asks for a password they have never set. That is where Harry stopped.
 check("it is the sign-up page, not the board", signUp.includes("/sign-up"));

@@ -13,7 +13,7 @@ import {
   buildMemberLinkedAdminNotice,
   buildMemberLinkedEmail,
 } from "@/lib/email/member-linked-email";
-import { getCrmUrl } from "@/lib/crm-host";
+import { chapterCrmUrl } from "@/lib/crm-host";
 import { sendEmail } from "@/lib/email/resend";
 import { getMemberById } from "@/lib/members";
 import { isPlatformAdmin } from "@/lib/platform-admin";
@@ -252,12 +252,20 @@ async function notifyMemberLinked(member: Member, userId: string) {
 
     const settings = await getChapterSettingsFor(member.chapterId);
     const when = new Date();
+    // Their own chapter's CRM, not the first chapter's. This email tells
+    // somebody their account now reaches the pipeline, so a link to another
+    // chapter's pipeline is the one thing it must not contain.
+    const chapter = await getChapterById(member.chapterId);
+    // No chapter row means the member is orphaned, which is a broken state
+    // rather than a reason to send them somebody else's address. The whole
+    // notification is skipped rather than guessing.
+    if (!chapter) return;
 
     const toMember = buildMemberLinkedEmail({
       settings,
       member,
       signedInWith,
-      pipelineUrl: getCrmUrl(),
+      pipelineUrl: chapterCrmUrl(chapter.slug),
       when,
     });
     await sendEmail({

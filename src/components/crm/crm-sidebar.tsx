@@ -25,6 +25,16 @@ type Props = {
    * shows the links to it.
    */
   isSiteChapter: boolean;
+  /**
+   * This deployment's marketing site, for the one chapter it belongs to.
+   *
+   * From the environment rather than written in, because it was written in --
+   * so every other chapter's CRM offered its members a way "back to the
+   * website" that took them to the first chapter's. Deliberately NOT the
+   * chapter's own websiteUrl: that field holds a BNI directory page, which
+   * is a different thing and not where "back" means.
+   */
+  siteUrl: string;
 };
 
 const SCOPES = [
@@ -48,6 +58,7 @@ export function CrmSidebar({
   counts,
   isAdmin,
   isSiteChapter,
+  siteUrl,
 }: Props) {
   const pathname = usePathname();
   const params = useSearchParams();
@@ -256,13 +267,20 @@ export function CrmSidebar({
       ) : null}
 
       <div className="mt-auto space-y-2 pt-4">
-        <Link
-          href="https://www.bnidabbers.co.uk"
-          onClick={close}
-          className="block rounded-xl px-3 py-2 text-sm font-semibold text-muted transition hover:bg-surface-muted hover:text-foreground"
-        >
-          &larr; Back to the website
-        </Link>
+        {/* Only the chapter whose website this deployment serves has a
+            website to go back TO. The address was written in, so every other
+            chapter's members were being offered a link to that chapter's
+            site -- the second place in this app where somebody in Saltline
+            was handed a Dabbers link. */}
+        {isSiteChapter ? (
+          <Link
+            href={siteUrl}
+            onClick={close}
+            className="block rounded-xl px-3 py-2 text-sm font-semibold text-muted transition hover:bg-surface-muted hover:text-foreground"
+          >
+            &larr; Back to the website
+          </Link>
+        ) : null}
         <div className="flex items-center gap-2.5 rounded-xl border border-border bg-white px-2.5 py-2">
           <UserButton />
           <span className="min-w-0 flex-1">

@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { crmVisitors, members } from "@/db/schema";
-import { getCrmSignUpUrl, getCrmUrl } from "@/lib/crm-host";
+import { chapterCrmSignUpUrl, chapterCrmUrl } from "@/lib/crm-host";
+import { getChapterById } from "@/lib/chapters";
 import { buildCrmWelcomeEmail } from "@/lib/email/crm-welcome-email";
 import { sendEmailBatch } from "@/lib/email/resend";
 import { getChapterSettingsFor } from "@/lib/settings";
@@ -117,6 +118,14 @@ export async function sendWelcomeEmails(
   if (rows.length === 0) return { ok: false, error: "Nobody was found." };
 
   const settings = await getChapterSettingsFor(chapterId);
+  // Every link in this email is built from the chapter's OWN address. They
+  // used to come from one env value naming the first chapter's CRM, so ten
+  // members of the second chapter were welcomed with three links to
+  // somebody else's pipeline -- including the sign-up link, which would have
+  // had them create an account on the wrong host.
+  const chapter = await getChapterById(chapterId);
+  if (!chapter) return { ok: false, error: "That chapter no longer exists." };
+
   const [counts] = await db
     .select({
       total: sql<number>`count(*)::int`,
@@ -147,9 +156,9 @@ export async function sendWelcomeEmails(
       built: buildCrmWelcomeEmail({
         settings,
         member: { firstName: row.firstName, email },
-        crmUrl: getCrmUrl("/"),
-        signUpUrl: getCrmSignUpUrl(),
-        toolkitUrl: getCrmUrl("/toolkit"),
+        crmUrl: chapterCrmUrl(chapter.slug),
+        signUpUrl: chapterCrmSignUpUrl(chapter.slug),
+        toolkitUrl: chapterCrmUrl(chapter.slug, "/toolkit"),
         unclaimedCount: counts?.unclaimed ?? 0,
         totalCount: counts?.total ?? 0,
       }),

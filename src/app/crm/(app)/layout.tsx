@@ -4,6 +4,7 @@ import { getSiteChapterId } from "@/lib/chapters";
 import { countPipeline } from "@/lib/crm/visitors";
 import { requireChapterMember } from "@/lib/member-access";
 import { getChapterSettingsFor } from "@/lib/settings";
+import { getSiteUrl } from "@/lib/site-url";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,10 @@ export default async function CrmLayout({ children }: LayoutProps<"/crm">) {
         // to it.
         isAdmin={role === "admin" || platformAdmin}
         isSiteChapter={member.chapterId === (await getSiteChapterId())}
+        // Where "back to the website" goes, for the one chapter that has
+        // one here. It was written into the sidebar, so every other
+        // chapter's members were offered a link to the first chapter's site.
+        siteUrl={getSiteUrl()}
       />
       {/* min-h-0 is load-bearing below `lg`, where #crm-root is a COLUMN:
           a flex child defaults to min-height:auto, so without it this wrapper

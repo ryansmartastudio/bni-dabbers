@@ -8,7 +8,8 @@ import {
   recordReminder,
   type DueReminder,
 } from "@/lib/crm/reminders";
-import { getCrmUrl } from "@/lib/crm-host";
+import { chapterCrmUrl } from "@/lib/crm-host";
+import { getChapterById } from "@/lib/chapters";
 import { isAuthorisedCron } from "@/lib/cron-auth";
 import { getChapterSettingsFor, type ChapterSettings } from "@/lib/settings";
 
@@ -84,6 +85,14 @@ export async function GET(request: Request) {
     return fresh;
   };
 
+  // The same reasoning as the settings above, which was applied there and
+  // missed here: the yes/no links were built from one env value naming the
+  // first chapter's CRM, so every chapter's nudge pointed at Dabbers. The
+  // token is valid wherever it lands, so nothing broke loudly -- the link
+  // just took somebody to another chapter's address first.
+  const slugFor = async (chapterId: string): Promise<string | null> =>
+    (await getChapterById(chapterId))?.slug ?? null;
+
   const sent: string[] = [];
   const failed: { visitor: string; error: string }[] = [];
 
@@ -91,6 +100,15 @@ export async function GET(request: Request) {
     try {
       // The row is written first and stamped last: a crash in between leaves
       // a row that looks unsent, and only stamped rows count towards the cap.
+      const slug = await slugFor(item.chapterId);
+      // A reminder whose chapter cannot be resolved has nowhere honest to
+      // point, so it is counted as failed rather than sent to whichever
+      // chapter happens to be first.
+      if (!slug) {
+        failed.push({ visitor: item.visitorName, error: "chapter not found" });
+        continue;
+      }
+
       const { reminderId, token } = await recordReminder(item, now);
       const email = buildCrmReminderEmail({
         settings: await settingsFor(item.chapterId),
@@ -99,8 +117,8 @@ export async function GET(request: Request) {
         visitorCompany: item.visitorCompany,
         attempt: item.attempt,
         maxAttempts: MAX_ATTEMPTS,
-        yesUrl: getCrmUrl(`/r/${token}/yes`),
-        noUrl: getCrmUrl(`/r/${token}/no`),
+        yesUrl: chapterCrmUrl(slug, `/r/${token}/yes`),
+        noUrl: chapterCrmUrl(slug, `/r/${token}/no`),
       });
 
       await sendEmail({

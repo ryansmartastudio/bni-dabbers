@@ -12,7 +12,7 @@
  * except the reminder links, which carry their own single-purpose token.
  */
 
-import { routeForHost } from "@/lib/chapter-host";
+import { chapterCrmHost, routeForHost } from "@/lib/chapter-host";
 
 export const CRM_PATH_PREFIX = "/crm";
 
@@ -193,20 +193,32 @@ export function crmHostAction(
 }
 
 /**
- * Where to send a member, for links that leave the app.
+ * Where to send a member of THIS chapter, for links that leave the app.
  *
- * Emails point at the subdomain now that it resolves. The main domain still
- * serves every one of these paths, so a link already in somebody's inbox
- * keeps working either way -- but a reminder should land people in the CRM
- * rather than part-way through the marketing site.
+ * The chapter is required, and that is the whole point of this function. It
+ * used to be `getCrmUrl(path)`, built from one env value naming the first
+ * chapter's CRM host -- so every chapter's email pointed at Dabbers. Ten
+ * Saltline members were welcomed to the CRM with three links to somebody
+ * else's, which is how this was found.
+ *
+ * A signed-in member landing on the wrong host is redirected to their own,
+ * so the damage was mostly a journey that reads as broken. The sign-up link
+ * is worse: a member who has never signed in creates their account on
+ * another chapter's address, on a different root domain from the one Clerk
+ * treats as primary.
+ *
+ * Taking the slug rather than defaulting it is deliberate. A default here is
+ * exactly what shipped: correct for one chapter, silently wrong for every
+ * other, and invisible until somebody in a different chapter reads their
+ * email.
  */
-export function getCrmUrl(path = "/"): string {
+export function chapterCrmUrl(slug: string, path = "/"): string {
   const suffix = path === "/" ? "" : path.startsWith("/") ? path : `/${path}`;
-  return `https://${CRM_HOST}${suffix}`;
+  return `https://${chapterCrmHost(slug)}${suffix}`;
 }
 
 /**
- * Where to send somebody who has no account yet.
+ * Where to send somebody of this chapter who has no account yet.
  *
  * The welcome email used to point at the board. For a member who has never
  * signed in that bounces to /sign-in, which asks for a password they have
@@ -216,6 +228,6 @@ export function getCrmUrl(path = "/"): string {
  * The redirect is relative on purpose: same-origin, so it needs no entry in
  * Clerk's allowed-redirect list and cannot be pointed somewhere else.
  */
-export function getCrmSignUpUrl(): string {
-  return `${getCrmUrl("/sign-up")}?redirect_url=${encodeURIComponent("/")}`;
+export function chapterCrmSignUpUrl(slug: string): string {
+  return `${chapterCrmUrl(slug, "/sign-up")}?redirect_url=${encodeURIComponent("/")}`;
 }
