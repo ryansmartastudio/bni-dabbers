@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ChapterDetailsView } from "@/components/crm/chapter-details-view";
 import { getSiteChapterId } from "@/lib/chapters";
 import { getChapterDetails } from "@/lib/platform/chapter-details";
+import { getChapterFigures } from "@/lib/platform/chapter-figures";
 import { requireChapterAdmin } from "@/lib/member-access";
 
 export const dynamic = "force-dynamic";
@@ -24,14 +25,17 @@ export const metadata: Metadata = {
  */
 export default async function CrmChapterPage() {
   const { member } = await requireChapterAdmin();
-  const [details, siteChapterId] = await Promise.all([
+  const [details, figures, siteChapterId] = await Promise.all([
     getChapterDetails(member.chapterId),
+    getChapterFigures(member.chapterId),
     getSiteChapterId(),
   ]);
 
   return (
     <ChapterDetailsView
       initial={details}
+      initialFigures={figures.figures}
+      tyfcbSynced={figures.tyfcbSynced}
       canEditMore={member.chapterId === siteChapterId}
     />
   );

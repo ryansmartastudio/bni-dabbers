@@ -38,6 +38,11 @@ import { getChapterSettingsFor } from "../src/lib/settings";
 import { chapterUsesPowerTeams } from "../src/lib/workshop/power-teams";
 import { getBoardOptions } from "../src/lib/workshop/board-options";
 import { detailsProblem } from "../src/lib/chapter-details";
+import { figuresProblem } from "../src/lib/chapter-figures";
+import {
+  getChapterFigures,
+  updateChapterFigures,
+} from "../src/lib/platform/chapter-figures";
 import {
   getChapterDetails,
   updateChapterDetails,
@@ -477,6 +482,77 @@ async function main() {
       bad({ websiteUrl: "" }) === null);
     check("and a day in any case is fine",
       bad({ meetingDay: "WEDNESDAY" }) === null);
+
+    // ---- And the numbers the closing slides argue from -----------------
+    console.log("\nA chapter's own admins changing its PALMS figures");
+    const read = await getChapterFigures(created.chapterId);
+    // Stored as a fraction, typed as a percentage. Nobody should have to
+    // know which is which, so the round trip is what gets tested.
+    check("a stored fraction reads back as a percentage",
+      read.figures.visitorRatePercent === "90",
+      read.figures.visitorRatePercent);
+    check("and a chapter with no sync URL is told it may type a TYFCB figure",
+      read.tyfcbSynced === false);
+
+    const figured = await updateChapterFigures(created.chapterId, {
+      tyfcbAmount: "£1,250,000",
+      visitorRatePercent: "25",
+      conversionRatePercent: "28.3",
+      referralsGivenPerMember: "4.6",
+      referralsReceivedPerMember: "",
+    });
+    check("the figures save", figured.ok, figured.ok ? "" : figured.error);
+
+    const savedFigures = await getChapterSettingsFor(created.chapterId);
+    check("a percentage is stored as the fraction every reader expects",
+      Number(savedFigures.visitorRate) === 0.25,
+      String(savedFigures.visitorRate));
+    // 0.283 * 100 is 28.299999999999997 in binary, which is how a rate ends
+    // up one ten-thousandth off after a round trip.
+    check("and survives the round trip without binary drift",
+      fractionToPercent(savedFigures.conversionRate) === "28.3",
+      String(fractionToPercent(savedFigures.conversionRate)));
+    check("pounds lose their punctuation",
+      savedFigures.tyfcbAmount === "1250000", String(savedFigures.tyfcbAmount));
+    // Blank means "use the shipped average", which is defensible. Zero would
+    // quietly tell a chapter it is worth nothing, on a projector.
+    check("a blank figure is cleared rather than zeroed",
+      savedFigures.referralsReceivedPerMember === null,
+      String(savedFigures.referralsReceivedPerMember));
+    check("the workshop reads the new rate",
+      (await getProjectionInputs(created.chapterId)).constants.visitorRate === 0.25);
+    check("and the venue is untouched by a figures save",
+      savedFigures.venueName === "The New Hotel");
+
+    console.log("\nAnd what it refuses");
+    const badFigure = (patch: Partial<typeof read.figures>) =>
+      figuresProblem({ ...read.figures, ...patch });
+    // The one that reached a projector: "160% come along as visitors".
+    check("a share of a list over 100%",
+      badFigure({ visitorRatePercent: "160" }) !== null,
+      String(badFigure({ visitorRatePercent: "160" })));
+    check("and it says what the room would have been told",
+      (badFigure({ visitorRatePercent: "160" }) ?? "").includes("share of the list"));
+    check("a negative rate", badFigure({ conversionRatePercent: "-5" }) !== null);
+    check("something that is not a number",
+      badFigure({ visitorRatePercent: "a quarter" }) !== null);
+    // A yearly or chapter-wide total typed into a per-member per-month box is
+    // the same mistake in a different field.
+    check("a referral count that cannot be per member per month",
+      badFigure({ referralsGivenPerMember: "550" }) !== null,
+      String(badFigure({ referralsGivenPerMember: "550" })));
+    check("but a real one is fine",
+      badFigure({ referralsGivenPerMember: "4.6" }) === null);
+    check("a TYFCB that is not an amount",
+      badFigure({ tyfcbAmount: "loads" }) !== null);
+    check("and blanks everywhere, which mean use the default",
+      figuresProblem({
+        tyfcbAmount: "",
+        visitorRatePercent: "",
+        conversionRatePercent: "",
+        referralsGivenPerMember: "",
+        referralsReceivedPerMember: "",
+      }) === null);
 
     console.log("\nOpen seats as one list, for a chapter that does not group");
     // A chapter entering a flat list should not have to file its own seats
