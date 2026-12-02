@@ -7,7 +7,7 @@ import {
   type SubmitInput,
 } from "@/lib/workshop/contacts";
 import { joinWorkshop, leaveWorkshop } from "@/lib/workshop/participants";
-import { getWorkshopRoster } from "@/lib/workshop/roster";
+import { getChapterTrades, getWorkshopRoster } from "@/lib/workshop/roster";
 import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
 import {
   getLiveSession,
@@ -130,9 +130,15 @@ export async function addWorkshopCategory(
     return { ok: false, error: "This chapter isn't collecting seats tonight." };
   }
 
+  const [chapterTeams, memberTrades] = await Promise.all([
+    getChapterTeams(chapterId),
+    getChapterTrades(chapterId),
+  ]);
+
   const result = await addSessionSeat({
     sessionId: session.id,
-    chapterTeams: await getChapterTeams(chapterId),
+    chapterTeams,
+    memberTrades,
     name,
     addedBy: submitterName ?? null,
   });

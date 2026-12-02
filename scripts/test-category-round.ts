@@ -58,6 +58,14 @@ import {
   allBniCategories,
   matchBniCategory,
 } from "../src/lib/workshop/bni-categories";
+import {
+  isSameTrade,
+  tradeHolder,
+  tradeKey,
+  type MemberTrade,
+} from "../src/lib/workshop/member-trades";
+import { getChapterTrades } from "../src/lib/workshop/roster";
+import { addChapterMember } from "../src/lib/platform/chapter-members";
 import { NO_TEAM } from "../src/lib/workshop/config";
 
 let pass = 0,
@@ -237,6 +245,74 @@ async function main() {
   check("something not on it is not guessed at",
     matchBniCategory("Alpaca farmer") === null);
 
+  console.log("\nA trade one of the chapter's own members sits in");
+  // BNI gives a classification to one member, so this is not a seat the room
+  // can ask for -- and the two sides are spelled by different people.
+  check("the list's wording and a member record's agree",
+    isSameTrade("Web design", "Web Designer"), tradeKey("Web Designer"));
+  check("however the ending is written",
+    isSameTrade("Roofer", "Roofing") && isSameTrade("Builder", "Building"));
+  // The real roster is the test that matters. These are the exact pairs
+  // Saltline's member list throws at the shipped category list.
+  check("a generic role word does not hide a real clash",
+    isSameTrade("IT Support Services", "IT support") &&
+      isSameTrade("Commercial Insurance", "Commercial insurance broker") &&
+      isSameTrade("Social Media", "Social media management") &&
+      isSameTrade("Financial Advisor", "Independent financial adviser"),
+    [
+      tradeKey("IT Support Services"),
+      tradeKey("Commercial insurance broker"),
+      tradeKey("Social media management"),
+      tradeKey("Independent financial adviser"),
+    ].join(" | "));
+  check("and a classification that is nothing but a role word blocks nothing",
+    tradeKey("Consultant") === "" && tradeKey("Services Ltd") === "",
+    `${tradeKey("Consultant")} / ${tradeKey("Services Ltd")}`);
+  check("no entry on the shipped list reduces to nothing",
+    allBniCategories().every((name) => tradeKey(name) !== ""),
+    allBniCategories().filter((name) => tradeKey(name) === "").join(", "));
+  // One member's trade must never match two entries that are real
+  // alternatives to each other.
+  check("a member's trade matches at most one entry on the list",
+    allBniCategories().filter((name) =>
+      isSameTrade(name, "Web Design"),
+    ).length === 1);
+  check("and whatever the trade is called this week",
+    isSameTrade("Accountant", "Accountancy") &&
+      isSameTrade("Accountant", "Accounting"),
+    `${tradeKey("Accountant")} / ${tradeKey("Accountancy")}`);
+  check("word order does not matter",
+    isSameTrade("Design, web", "Web design"));
+  check("nor does a company suffix",
+    isSameTrade("Web Design Ltd", "Web design"));
+
+  // The careful half. A member listed as "Solicitor" must not take five real
+  // openings with them -- those specialisms are separate seats, which is why
+  // a chapter lists them separately in the first place.
+  check("a general trade does not swallow its specialisms",
+    !isSameTrade("Solicitor", "Probate solicitor") &&
+      !isSameTrade("Solicitor", "Conveyancing solicitor"));
+  check("and two specialisms are not each other",
+    !isSameTrade("Probate solicitor", "Commercial solicitor"));
+  check("nor are two consultants",
+    !isSameTrade("HR consultant", "Business consultant"));
+  check("short words survive being stemmed",
+    tradeKey("Print") === tradeKey("Printing") &&
+      tradeKey("Plant hire") !== tradeKey("Plan hire"),
+    `${tradeKey("Print")} / ${tradeKey("Printing")}`);
+  check("an empty classification matches nothing, not everything",
+    !isSameTrade("", "") && !isSameTrade("  ", "Accountant"));
+
+  const held: MemberTrade[] = [
+    { trade: "Web Designer", member: "Bex Widdowson" },
+    { trade: "Solicitor", member: "Jez Touch" },
+  ];
+  check("and the holder is named, because that is worth knowing in a room",
+    tradeHolder(held, "Web design") === "Bex Widdowson",
+    String(tradeHolder(held, "Web design")));
+  check("while a specialism is still free",
+    tradeHolder(held, "Probate solicitor") === null);
+
   console.log("\nTaking a seat back off the board");
   check("allowed while the room is still naming them",
     canRemoveAskedSeat("categories") && canRemoveAskedSeat("seatsReady"));
@@ -287,6 +363,33 @@ async function main() {
         chapterTeams.reduce((n, team) => n + team.seats.length, 0) === 5,
         JSON.stringify(chapterTeams.map((team) => team.seats)));
 
+      console.log("\nAnd with members who already hold trades");
+      // The classification is typed by whoever imported the roster, so this
+      // is deliberately not spelled the way the list spells it.
+      for (const person of [
+        { firstName: "Bex", lastName: "Widdowson", email: "bex@example.co.uk", seat: "Web Designer" },
+        { firstName: "Jez", lastName: "Touch", email: "jez@example.co.uk", seat: "Solicitor" },
+        { firstName: "Noel", lastName: "Seat", email: "noel@example.co.uk", seat: "" },
+      ]) {
+        await addChapterMember(created.chapterId, {
+          firstName: person.firstName,
+          lastName: person.lastName,
+          email: person.email,
+          company: "Test Co",
+          bniSeat: person.seat,
+          phone: "",
+          powerTeam: null,
+          status: "active",
+        } as never);
+      }
+
+      const memberTrades = await getChapterTrades(created.chapterId);
+      check("their trades are read back", memberTrades.length === 2,
+        JSON.stringify(memberTrades));
+      check("and a member with no classification typed in is left out",
+        !memberTrades.some((trade) => trade.trade === ""),
+        JSON.stringify(memberTrades));
+
       const [session] = await db
         .insert(workshopSessions)
         .values({ chapterId: created.chapterId, state: "categories" })
@@ -297,6 +400,7 @@ async function main() {
       const first = await addSessionSeat({
         sessionId,
         chapterTeams,
+        memberTrades,
         name: "accountant",
         addedBy: "Amy Tester",
       });
@@ -315,6 +419,7 @@ async function main() {
       const own = await addSessionSeat({
         sessionId,
         chapterTeams,
+        memberTrades,
         name: "Alpaca shearing",
         addedBy: "Ben Tester",
       });
@@ -325,6 +430,7 @@ async function main() {
       const repeat = await addSessionSeat({
         sessionId,
         chapterTeams,
+        memberTrades,
         name: "  ACCOUNTANT  ",
         addedBy: "Cara Tester",
       });
@@ -336,18 +442,49 @@ async function main() {
       const existing = await addSessionSeat({
         sessionId,
         chapterTeams,
+        memberTrades,
         name: "Roofer",
         addedBy: "Dan Tester",
       });
       check("a seat the chapter already has is refused too", !existing.ok);
 
       check("and so is an empty one",
-        !(await addSessionSeat({ sessionId, chapterTeams, name: " ", addedBy: null })).ok);
+        !(
+          await addSessionSeat({
+            sessionId,
+            chapterTeams,
+            memberTrades,
+            name: " ",
+            addedBy: null,
+          })
+        ).ok);
+
+      const sitting = await addSessionSeat({
+        sessionId,
+        chapterTeams,
+        memberTrades,
+        name: "Web design",
+        addedBy: "Dan Tester",
+      });
+      check("a trade a member already sits in is refused", !sitting.ok);
+      check("and the room is told who has it, not just no",
+        !sitting.ok && sitting.error.includes("Bex Widdowson"),
+        !sitting.ok ? sitting.error : "");
+
+      const specialism = await addSessionSeat({
+        sessionId,
+        chapterTeams,
+        memberTrades,
+        name: "Probate solicitor",
+        addedBy: "Dan Tester",
+      });
+      check("but a specialism of a member's general trade is still open",
+        specialism.ok, specialism.ok ? "" : specialism.error);
 
       console.log("\nWhat the room asked for becomes a real seat");
       const nightTeams = await getSessionTeams(chapterTeams, sessionId);
       const seatCount = nightTeams.reduce((n, team) => n + team.seats.length, 0);
-      check("the night now has seven open seats, not five", seatCount === 7,
+      check("the night now has eight open seats, not five", seatCount === 8,
         String(seatCount));
       check("with the room's own words on the board",
         nightTeams.some((team) => team.seats.includes("Alpaca shearing")));
@@ -423,6 +560,7 @@ async function main() {
         const result = await addSessionSeat({
           sessionId,
           chapterTeams,
+          memberTrades,
           name: trade,
           addedBy: null,
         });

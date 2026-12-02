@@ -3,7 +3,7 @@ import { getRequestChapterId } from "@/lib/chapter-request";
 import { getChapterBranding } from "@/lib/settings";
 import { MemberApp } from "@/components/workshop/member-app";
 import { getBoardSnapshot } from "@/lib/workshop/contacts";
-import { getWorkshopRoster } from "@/lib/workshop/roster";
+import { getChapterTrades, getWorkshopRoster } from "@/lib/workshop/roster";
 import { getLiveSession, resolveState, settleExpiredState } from "@/lib/workshop/session";
 import type { WorkshopSnapshot } from "@/lib/workshop/snapshot";
 import { getChapterTeams } from "@/lib/workshop/seats";
@@ -46,9 +46,13 @@ export default async function WorkshopMemberPage() {
   const teams = mergeSessionSeats(await getChapterTeams(chapterId), addedSeats);
   const resolved = resolveState(session);
   await settleExpiredState(session, resolved);
-  const [board, roster] = await Promise.all([
+  const [board, roster, memberTrades] = await Promise.all([
     getBoardSnapshot(session.id, teams),
-    getWorkshopRoster(await getRequestChapterId()),
+    getWorkshopRoster(chapterId),
+    // What the chapter's own members already sit in. The category round must
+    // not offer the room a trade it cannot have, and the phone is where that
+    // list is read.
+    getChapterTrades(chapterId),
   ]);
 
   const initial: WorkshopSnapshot = {
@@ -69,5 +73,7 @@ export default async function WorkshopMemberPage() {
     milestones: 0,
   };
 
-  return <MemberApp initial={initial} roster={roster} />;
+  return (
+    <MemberApp initial={initial} roster={roster} memberTrades={memberTrades} />
+  );
 }

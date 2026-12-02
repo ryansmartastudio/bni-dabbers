@@ -35,6 +35,10 @@ import {
   useSessionTeams,
 } from "@/components/workshop/teams-context";
 import { BNI_CATEGORIES, allBniCategories } from "@/lib/workshop/bni-categories";
+import {
+  tradeHolder,
+  type MemberTrade,
+} from "@/lib/workshop/member-trades";
 import { normaliseText } from "@/lib/workshop/normalise";
 import { phoneStageLabel } from "@/lib/workshop/stage-copy";
 
@@ -58,9 +62,12 @@ function buzz(pattern: number | number[]) {
 export function MemberApp({
   initial,
   roster,
+  memberTrades,
 }: {
   initial: WorkshopSnapshot;
   roster: RosterMember[];
+  /** Trades the chapter's own members hold, so the room is not offered them. */
+  memberTrades: MemberTrade[];
 }) {
   const reduced = useReducedMotion() ?? false;
   const { snapshot, secondsLeft } = useSnapshot(initial, POLL_MS);
@@ -298,6 +305,7 @@ export function MemberApp({
               <CategoryStep
                 snapshot={snapshot}
                 teams={allTeams}
+                memberTrades={memberTrades}
                 pending={isPending}
                 error={error}
                 reduced={reduced}
@@ -593,6 +601,7 @@ function TeamChip({
 function CategoryStep({
   snapshot,
   teams,
+  memberTrades,
   pending,
   error,
   reduced,
@@ -600,6 +609,7 @@ function CategoryStep({
 }: {
   snapshot: WorkshopSnapshot;
   teams: ReturnType<typeof useChapterTeams>;
+  memberTrades: MemberTrade[];
   pending: boolean;
   error: string | null;
   reduced: boolean;
@@ -626,7 +636,18 @@ function CategoryStep({
       })).filter((group) => group.categories.length > 0)
     : [{ heading: "", categories: allBniCategories().filter(matches) }];
 
-  const typedIsNew = typed.trim().length >= 2 && !taken.has(normaliseText(typed));
+  // A trade one of the chapter's own members sits in is not one the room can
+  // ask for: BNI gives a classification to one member, so putting it up as an
+  // open seat would send thirty people looking for somebody to fill a seat
+  // that is filled. Named rather than hidden, because "that's Bex" is a
+  // useful thing to learn in a room.
+  const holderOf = (name: string) => tradeHolder(memberTrades, name);
+
+  const typedHolder = typed.trim().length >= 2 ? holderOf(typed) : null;
+  const typedOnBoard =
+    typed.trim().length >= 2 && taken.has(normaliseText(typed));
+  const typedIsNew =
+    typed.trim().length >= 2 && !typedOnBoard && typedHolder === null;
 
   return (
     <div>
@@ -689,6 +710,18 @@ function CategoryStep({
             Add
           </button>
         </div>
+        {/* Say why rather than just going dead. A button that stops working
+            with no reason reads as the app being broken, and this is the one
+            place somebody can type a trade the chapter cannot have. */}
+        {typedHolder ? (
+          <p className="mt-2 text-xs font-semibold text-[#A51A26]">
+            {typedHolder} has that one — a chapter can only have one of each.
+          </p>
+        ) : typedOnBoard ? (
+          <p className="mt-2 text-xs font-semibold text-ink-muted">
+            That one is already on the board.
+          </p>
+        ) : null}
       </div>
 
       <label className="mt-5 block">
@@ -718,7 +751,8 @@ function CategoryStep({
               ) : null}
               <div className="grid grid-cols-2 gap-2">
                 {group.categories.map((name) => {
-                  const already = taken.has(normaliseText(name));
+                  const holder = holderOf(name);
+                  const already = holder !== null || taken.has(normaliseText(name));
                   return (
                     <motion.button
                       key={name}
@@ -733,7 +767,11 @@ function CategoryStep({
                       }`}
                     >
                       {name}
-                      {already ? (
+                      {holder ? (
+                        <span className="mt-0.5 block truncate text-[11px] font-semibold text-ink-muted">
+                          {holder} has this
+                        </span>
+                      ) : already ? (
                         <span className="mt-0.5 block text-[11px] font-semibold text-ink-muted">
                           On the board
                         </span>

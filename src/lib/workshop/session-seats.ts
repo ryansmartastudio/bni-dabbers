@@ -15,6 +15,10 @@ import {
   mergeSessionSeats,
   type SessionSeat,
 } from "@/lib/workshop/added-seats";
+import {
+  tradeHolder,
+  type MemberTrade,
+} from "@/lib/workshop/member-trades";
 import { normaliseText } from "@/lib/workshop/normalise";
 
 /**
@@ -121,6 +125,13 @@ function heldBy(
 export async function addSessionSeat(input: {
   sessionId: string;
   chapterTeams: readonly Team[];
+  /**
+   * The trades the chapter's own members already hold. A BNI chapter has one
+   * member per classification, so a seat one of them sits in is not a seat
+   * the room can ask for -- and the phone's list is only half of this, since
+   * somebody can type anything into the box beside it.
+   */
+  memberTrades: readonly MemberTrade[];
   name: string;
   addedBy: string | null;
 }): Promise<AddSeatResult> {
@@ -134,6 +145,17 @@ export async function addSessionSeat(input: {
   const known = matchBniCategory(cleaned);
   const name = known?.name ?? cleaned;
   const key = normaliseText(name);
+
+  // Checked before anything else about the board, because this is the
+  // refusal with a reason: a chapter with a web designer in it cannot ask for
+  // a web designer, and the useful thing to say is who has it.
+  const holder = tradeHolder(input.memberTrades, name);
+  if (holder) {
+    return {
+      ok: false,
+      error: `${name} is taken \u2014 that's ${holder}. A chapter can only have one.`,
+    };
+  }
 
   const already = input.chapterTeams.some((team) =>
     team.seats.some((seat) => normaliseText(seat) === key),

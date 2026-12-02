@@ -10,6 +10,7 @@ import {
   type TeamSlot,
 } from "@/lib/workshop/config";
 import { isSamePerson, normaliseText } from "@/lib/workshop/normalise";
+import type { MemberTrade } from "@/lib/workshop/member-trades";
 
 /**
  * Power team membership, taken from page 2 of the Dabbers Growth Plan 2026/27.
@@ -129,6 +130,43 @@ export async function getWorkshopRoster(
       .sort((a, b) => a.name.localeCompare(b.name, "en-GB"));
   } catch {
     return await fallbackRoster(chapterId);
+  }
+}
+
+/**
+ * Which trades the chapter's own members already hold.
+ *
+ * Its own read rather than taken off the roster above, and the reason is the
+ * roster's one exclusion: with power teams on it leaves out a member who has
+ * not been placed in one, because they cannot sign in. They still hold their
+ * classification, though, and a seat the chapter cannot have is a seat the
+ * room must not be asked to fill.
+ *
+ * A member with no classification typed in contributes nothing rather than an
+ * empty trade that would match every other blank.
+ */
+export async function getChapterTrades(
+  chapterId: string,
+): Promise<MemberTrade[]> {
+  try {
+    const rows = await db
+      .select({
+        first: members.firstName,
+        last: members.lastName,
+        seat: members.bniSeat,
+      })
+      .from(members)
+      .where(and(eq(members.chapterId, chapterId), eq(members.status, "active")));
+
+    return rows.flatMap((row) => {
+      const trade = (row.seat ?? "").trim();
+      if (trade === "") return [];
+      return [{ trade, member: `${row.first} ${row.last}`.trim() }];
+    });
+  } catch {
+    // Better to offer a trade that turns out to be taken than to refuse the
+    // round because one query failed.
+    return [];
   }
 }
 
