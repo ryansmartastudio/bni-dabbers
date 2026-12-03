@@ -8,6 +8,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -82,6 +83,17 @@ export const members = pgTable("members", {
   websiteUrl: text("website_url"),
   headshotUrl: text("headshot_url"),
   chapterRoles: text("chapter_roles").array().notNull().default([]),
+  /**
+   * Who may do what in the visitor follow-up process: "lt", "vo", "dc".
+   *
+   * Its own column rather than read off chapterRoles above, which already
+   * holds real BNI titles like "Visitor Orientation". Deriving from those
+   * was the obvious move and was turned down deliberately: they are free
+   * text typed per member, one chapter has none of them filled in at all,
+   * and a permission that depends on somebody spelling their job title the
+   * same way twice is not a permission.
+   */
+  followUpRoles: text("follow_up_roles").array().notNull().default([]),
   roleGroup: roleGroupEnum("role_group").default("none").notNull(),
   notes: text("notes"),
   status: memberStatusEnum("status").default("active").notNull(),
@@ -226,6 +238,24 @@ export const chapterSettings = pgTable("chapter_settings", {
   categoryRoundEnabled: boolean("category_round_enabled")
     .default(false)
     .notNull(),
+  /**
+   * The chapter's own BNI application form, sent to a visitor rated 1.
+   *
+   * Not a template with an id slotted in: the two chapters' links are on
+   * different hosts entirely, so this is the whole URL.
+   */
+  applicationUrl: text("application_url"),
+  /** How a message to a visitor signs off. "Saltline Visitor Host Team". */
+  messageSignOff: text("message_sign_off"),
+  /**
+   * The meetings that did NOT happen.
+   *
+   * Every meeting date is generated from the chapter's meeting day, so this
+   * holds only the exceptions. That is the short list, the one a human can
+   * keep right, and the one that makes "visitors per meeting" divide by a
+   * true number rather than by every Thursday in the year.
+   */
+  meetingsNotHeld: date("meetings_not_held").array().notNull().default([]),
   visitorRate: numeric("visitor_rate"),
   conversionRate: numeric("conversion_rate"),
   referralsGivenPerMember: numeric("referrals_given_per_member"),
@@ -578,9 +608,76 @@ export const crmNoteKindEnum = pgEnum("crm_note_kind", [
   "reminder_sent",
   "reminder_answered",
   "system",
+  // Everything the follow-up process can do to a record. The log already
+  // carried who and when; these are the new kinds of thing that happen.
+  "visit_added",
+  "rated",
+  "action_added",
+  "action_done",
+  "message_sent",
+  "vo_removed",
+  "vo_restored",
+  "merged",
+  "field_edit",
+  "follow_up_stage_change",
 ]);
 
 export const crmAnswerEnum = pgEnum("crm_answer", ["yes", "no"]);
+
+/* ---------------------------------------------------------------------------
+   What happens after somebody actually visits.
+
+   The pipeline above answers "are they coming?". These answer "are they
+   joining?", and a record is legitimately in both at once -- visited on the
+   pipeline, link sent on the board -- which is why the board has its own
+   enum rather than more values on crm_stage. One would have overwritten the
+   other.
+   --------------------------------------------------------------------------- */
+
+/** Straight off BNI Connect's report. Only the first two enter the process. */
+export const crmVisitTypeEnum = pgEnum("crm_visit_type", [
+  "first_visit",
+  "repeat_visitor",
+  "substitute",
+  "guest",
+]);
+
+/** Joining takes the card off the board, so it is not a stage here. */
+export const crmFollowUpStageEnum = pgEnum("crm_follow_up_stage", [
+  "follow_up",
+  "link_sent",
+  "applied",
+  "approved",
+]);
+
+/** The actions offered for somebody rated 3, not right now. */
+export const crmActionKindEnum = pgEnum("crm_action_kind", [
+  "invite_back",
+  "ask_referral",
+  "keep_in_touch",
+  "introduce",
+  "other",
+]);
+
+export const crmNotProceedingEnum = pgEnum("crm_not_proceeding", [
+  "timing",
+  "cost",
+  "meeting_time",
+  "category_clash",
+  "went_quiet",
+  "joined_another",
+  "other",
+]);
+
+/** Why somebody was taken out of the VO process. Never automatic. */
+export const crmVoRemovalEnum = pgEnum("crm_vo_removal", [
+  "substitute",
+  "guest",
+  "existing_member",
+  "duplicate",
+  "not_a_fit",
+  "other",
+]);
 
 export const crmVisitors = pgTable(
   "crm_visitors",
@@ -636,6 +733,75 @@ export const crmVisitors = pgTable(
      * exist so adding someone can warn "there is already a Jane Smith at Acme
      * from November", not so the database can refuse them.
      */
+    /* ---- After the visit ------------------------------------------------
+       Built onto this record rather than beside it. A visitor invited
+       through the pipeline who then turns up on BNI Connect's report is one
+       person, and 221 of them were already here. */
+
+    /**
+     * The report gives these separately, and every message opens "Hi [first
+     * name]". Splitting a stored full name guesses wrong on "Linda De Sa".
+     */
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+
+    /** 1 ready to apply, 2 interested with questions, 3 not right now. */
+    rating: smallint("rating"),
+    ratedAt: timestamp("rated_at", { withTimezone: true }),
+    ratedByMemberId: uuid("rated_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+
+    followUpStage: crmFollowUpStageEnum("follow_up_stage"),
+    /** "Days in this stage", and the chase thresholds, measure from here. */
+    followUpStageAt: timestamp("follow_up_stage_at", { withTimezone: true }),
+
+    /**
+     * A SECOND owner, beside ownerMemberId.
+     *
+     * That one is the member who claimed them to invite; this is whoever
+     * agreed to follow up. The brief is explicit they are different people,
+     * and 221 records already carry a claim that must not be overwritten.
+     */
+    followUpOwnerMemberId: uuid("follow_up_owner_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+
+    /** Denormalised from crmVisits so a list of 200 needs no join per row. */
+    lastVisitDate: date("last_visit_date"),
+    lastVisitType: crmVisitTypeEnum("last_visit_type"),
+    lastInvitedBy: text("last_invited_by"),
+
+    voRemovedAt: timestamp("vo_removed_at", { withTimezone: true }),
+    voRemovedReason: crmVoRemovalEnum("vo_removed_reason"),
+    voRemovedByMemberId: uuid("vo_removed_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+
+    notProceedingReason: crmNotProceedingEnum("not_proceeding_reason"),
+    notProceedingAt: timestamp("not_proceeding_at", { withTimezone: true }),
+
+    /**
+     * Merging keeps the record being looked at and folds the other in. The
+     * other is kept and pointed here rather than deleted, so a merge made in
+     * haste can be read back and the activity log still leads somewhere.
+     */
+    mergedIntoVisitorId: uuid("merged_into_visitor_id"),
+
+    /**
+     * First reached, never cleared.
+     *
+     * The conversion line counts how many EVER got this far, which the
+     * current stage cannot answer: somebody who applied and then went quiet
+     * still reached "applied".
+     */
+    linkSentAt: timestamp("link_sent_at", { withTimezone: true }),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    joinedAt: timestamp("joined_at", { withTimezone: true }),
+
     nameKey: text("name_key").notNull(),
     companyKey: text("company_key").notNull(),
     phoneKey: text("phone_key"),
@@ -672,6 +838,89 @@ export const crmVisitors = pgTable(
  * once — the portal today has neither, and a release silently destroys the
  * fact that anyone ever claimed or invited them.
  */
+/**
+ * Every visit, not just the last one.
+ *
+ * A person can visit several times, and the difference between somebody
+ * browsing and somebody who keeps coming back is the whole point of showing
+ * it. The unique index on (visitor, date) is what makes re-uploading safe:
+ * the report covers a rolling window, so consecutive weekly uploads overlap
+ * by design and without it every upload would duplicate the overlap.
+ */
+export const crmVisits = pgTable(
+  "crm_visits",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    visitorId: uuid("visitor_id")
+      .notNull()
+      .references(() => crmVisitors.id, { onDelete: "cascade" }),
+    visitDate: date("visit_date").notNull(),
+    visitType: crmVisitTypeEnum("visit_type").notNull(),
+    /**
+     * Free text, as the report writes it. NOT a member reference: it is
+     * whatever BNI Connect holds, it is shown for reference only, and the
+     * brief is explicit that it is not the follow-up owner.
+     */
+    invitedBy: text("invited_by"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("crm_visits_once_idx").on(table.visitorId, table.visitDate),
+    index("crm_visits_date_idx").on(table.visitDate),
+  ],
+);
+
+/**
+ * What somebody has to do about a visitor.
+ *
+ * One table for all three places the brief asks for an action -- the call
+ * after a 2, the chosen action after a 3, and the formal follow-up when
+ * somebody is taken out of the VO process -- because they are the same
+ * thing: a job, an owner and a date.
+ *
+ * Overdue is deliberately not a column. It means "open and past its due
+ * date", which is a question about now, and a stored flag would be wrong
+ * from the moment it fell due until something next rewrote it.
+ */
+export const crmFollowUpActions = pgTable(
+  "crm_follow_up_actions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    visitorId: uuid("visitor_id")
+      .notNull()
+      .references(() => crmVisitors.id, { onDelete: "cascade" }),
+    /** Only the 3s choose from a list; the rest write their own. */
+    kind: crmActionKindEnum("kind"),
+    action: text("action").notNull(),
+    ownerMemberId: uuid("owner_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    dueOn: date("due_on").notNull(),
+    /** The 2s get a call with a time on it; the 3s only get a date. */
+    dueTime: text("due_time"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneByMemberId: uuid("done_by_member_id").references(() => members.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    createdByMemberId: uuid("created_by_member_id").references(
+      () => members.id,
+      { onDelete: "set null" },
+    ),
+  },
+  (table) => [
+    // "My follow-ups" and the overdue count both read it this way round.
+    index("crm_actions_owner_idx")
+      .on(table.ownerMemberId, table.dueOn)
+      .where(sql`${table.doneAt} is null`),
+    index("crm_actions_visitor_idx").on(table.visitorId),
+  ],
+);
+
 export const crmNotes = pgTable(
   "crm_notes",
   {
@@ -740,6 +989,10 @@ export const crmReminders = pgTable(
 
 export type Chapter = typeof chapters.$inferSelect;
 export type CrmVisitor = typeof crmVisitors.$inferSelect;
+export type CrmVisit = typeof crmVisits.$inferSelect;
+export type NewCrmVisit = typeof crmVisits.$inferInsert;
+export type CrmFollowUpAction = typeof crmFollowUpActions.$inferSelect;
+export type NewCrmFollowUpAction = typeof crmFollowUpActions.$inferInsert;
 export type NewCrmVisitor = typeof crmVisitors.$inferInsert;
 export type CrmNote = typeof crmNotes.$inferSelect;
 export type CrmReminder = typeof crmReminders.$inferSelect;

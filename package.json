@@ -53,7 +53,8 @@
     "db:migrate-0029": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0029.ts",
     "test:category-round": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-category-round.ts",
     "preview:emails": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/preview-crm-emails.ts",
-    "test:visitor-report": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-visitor-report.ts"
+    "test:visitor-report": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-visitor-report.ts",
+    "db:migrate-0030": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0030.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.37",
