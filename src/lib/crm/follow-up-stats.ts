@@ -47,6 +47,16 @@ export type WorkQueues = {
 
 const REAL_VISITS = sql`${crmVisits.visitType} in ('first_visit', 'repeat_visitor')`;
 
+/**
+ * In the follow-up process at all: a real visitor, not taken out by hand.
+ *
+ * Shared with the list's tabs rather than written twice, because when these
+ * two differed the screen showed a tab badge of 0 next to a queue count of 1
+ * for the same pile.
+ */
+const IN_PROCESS = sql`${crmVisitors.voRemovedAt} is null
+  and ${crmVisitors.lastVisitType} in ('first_visit','repeat_visitor')`;
+
 export async function headlineStats(
   chapterId: string,
   today = new Date(),
@@ -134,18 +144,18 @@ export async function workQueues(
 
   const [row] = await db
     .select({
-      toRate: sql<number>`count(*) filter (
-        where ${crmVisitors.rating} is null
-          and ${crmVisitors.voRemovedAt} is null
-          and ${crmVisitors.lastVisitType} in ('first_visit','repeat_visitor')
-      )::int`,
+      toRate: sql<number>`count(*) filter (where ${crmVisitors.rating} is null and ${IN_PROCESS})::int`,
       subsAndGuests: sql<number>`count(*) filter (
         where ${crmVisitors.lastVisitType} in ('substitute','guest')
           and ${crmVisitors.voRemovedAt} is null
       )::int`,
-      ones: sql<number>`count(*) filter (where ${crmVisitors.rating} = 1 and ${crmVisitors.voRemovedAt} is null)::int`,
-      twos: sql<number>`count(*) filter (where ${crmVisitors.rating} = 2 and ${crmVisitors.voRemovedAt} is null)::int`,
-      threes: sql<number>`count(*) filter (where ${crmVisitors.rating} = 3 and ${crmVisitors.voRemovedAt} is null)::int`,
+      // The same "real visitor" rule the tabs use, which these did not have
+      // and which made them disagree: a substitute carrying an old rating
+      // counted here and not there, so the badge on the tab said 0 while the
+      // queue count beside it said 1.
+      ones: sql<number>`count(*) filter (where ${crmVisitors.rating} = 1 and ${IN_PROCESS})::int`,
+      twos: sql<number>`count(*) filter (where ${crmVisitors.rating} = 2 and ${IN_PROCESS})::int`,
+      threes: sql<number>`count(*) filter (where ${crmVisitors.rating} = 3 and ${IN_PROCESS})::int`,
       applicationsSent: sql<number>`count(*) filter (where ${crmVisitors.linkSentAt} is not null)::int`,
     })
     .from(crmVisitors)

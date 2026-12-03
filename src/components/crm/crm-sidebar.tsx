@@ -175,6 +175,21 @@ export function CrmSidebar({
       >
         Import a spreadsheet
       </Link>
+      {/* Above the toolkit on purpose: on a Wednesday morning this is the
+          first thing somebody opens, and the toolkit is what they reach for
+          afterwards. */}
+      <Link
+        href="/crm/follow-up"
+        onClick={close}
+        aria-current={pathname.startsWith("/crm/follow-up") ? "page" : undefined}
+        className={`rounded-xl px-3 py-2 text-sm font-semibold transition ${
+          pathname.startsWith("/crm/follow-up")
+            ? "bg-bni text-white"
+            : "text-foreground hover:bg-surface-muted"
+        }`}
+      >
+        Visitor follow-up
+      </Link>
       <Link
         href="/crm/toolkit"
         onClick={close}

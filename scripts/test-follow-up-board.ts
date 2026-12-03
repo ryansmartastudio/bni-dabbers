@@ -26,6 +26,7 @@ import {
 } from "../src/lib/crm/meeting-calendar";
 import { findDuplicateGroups, duplicatesIn, mergeVisitors } from "../src/lib/crm/duplicates";
 import { conversionLine, headlineStats, workQueues } from "../src/lib/crm/follow-up-stats";
+import { FILTER_LABELS, filterCounts, listFollowUpVisitors } from "../src/lib/crm/follow-up-list";
 import { normaliseText } from "../src/lib/workshop/normalise";
 
 let pass = 0, fail = 0;
@@ -299,9 +300,27 @@ async function main() {
 
     const queues = await workQueues(made.chapterId, new Date("2026-12-20T09:00:00Z"));
     check("the work queues count what there is to do",
-      queues.threes >= 1 && queues.applicationsSent >= 1,
-      JSON.stringify(queues));
+      queues.applicationsSent >= 1, JSON.stringify(queues));
     check("and an action nobody did is overdue", queues.overdue === 1, JSON.stringify(queues));
+
+    // These two count the same piles and are shown side by side, so when
+    // they differed the screen put a tab badge of 0 next to a queue count
+    // of 1 for the same people. A substitute carrying an old rating was
+    // what exposed it.
+    const tabs = await filterCounts(made.chapterId, new Date("2026-12-20T09:00:00Z"));
+    check("every tab badge agrees with its queue count",
+      tabs.to_rate === queues.toRate && tabs.ones === queues.ones &&
+        tabs.twos === queues.twos && tabs.threes === queues.threes &&
+        tabs.subs === queues.subsAndGuests && tabs.overdue === queues.overdue &&
+        tabs.sent === queues.applicationsSent,
+      `${JSON.stringify(tabs)} vs ${JSON.stringify(queues)}`);
+    // And the list behind a tab is as long as the badge says.
+    for (const key of ["to_rate", "ones", "twos", "threes", "subs"] as const) {
+      const rows = await listFollowUpVisitors({ chapterId: made.chapterId, filter: key,
+        today: new Date("2026-12-20T09:00:00Z") });
+      check(`the "${FILTER_LABELS[key]}" list is as long as its badge`,
+        rows.length === tabs[key], `${rows.length} rows, badge ${tabs[key]}`);
+    }
   } finally {
     await db.delete(chapters).where(eq(chapters.id, made.chapterId));
   }
