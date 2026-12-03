@@ -58,7 +58,9 @@
     "test:visitor-import": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-visitor-import.ts",
     "test:visitor-upload": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-visitor-upload.ts",
     "test:follow-up": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up.ts",
-    "test:follow-up-board": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up-board.ts"
+    "test:follow-up-board": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up-board.ts",
+    "db:migrate-0031": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0031.ts",
+    "test:reminder-actions": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-reminder-actions.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.37",

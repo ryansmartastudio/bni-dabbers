@@ -1,6 +1,12 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { crmReminders, crmVisitors, members } from "@/db/schema";
+import {
+  crmFollowUpActions,
+  crmNotes,
+  crmReminders,
+  crmVisitors,
+  members,
+} from "@/db/schema";
 import { addTimelineEntry, releaseVisitor, setStage } from "@/lib/crm/visitors";
 import { createReminderToken, hashToken, looksLikeToken } from "@/lib/crm/tokens";
 
@@ -175,8 +181,13 @@ export type ResolvedReminder = {
   visitorCompany: string | null;
   memberId: string;
   memberName: string;
-  alreadyAnswered: "yes" | "no" | null;
+  alreadyAnswered: "yes" | "no" | "done" | null;
   stillOwned: boolean;
+  /**
+   * Set when this link is about a follow-up ACTION rather than about whether
+   * a visitor has been invited. The same token machinery serves both.
+   */
+  actionId: string | null;
 };
 
 /**
@@ -197,6 +208,7 @@ export async function resolveReminderToken(
       visitorId: crmReminders.visitorId,
       memberId: crmReminders.memberId,
       answer: crmReminders.answer,
+      actionId: crmReminders.actionId,
       expiresAt: crmReminders.tokenExpiresAt,
       visitorName: crmVisitors.name,
       visitorCompany: crmVisitors.company,
@@ -221,8 +233,9 @@ export async function resolveReminderToken(
     visitorCompany: row.visitorCompany,
     memberId: row.memberId,
     memberName: `${row.first} ${row.last ?? ""}`.trim(),
-    alreadyAnswered: row.answer as "yes" | "no" | null,
+    alreadyAnswered: row.answer as "yes" | "no" | "done" | null,
     stillOwned: row.ownerMemberId === row.memberId,
+    actionId: row.actionId,
   };
 }
 
@@ -372,4 +385,178 @@ export async function undoYes(reminder: ResolvedReminder, now = new Date()) {
   });
 
   return result;
+}
+
+/* ---------------------------------------------------------------------------
+   Follow-up actions, through the same door.
+
+   An owner needs the day-before nudge and the overdue one, with a button
+   that marks it done without signing in -- which is what the visitor
+   reminders have done all along. So rather than a second reminder system
+   this reuses the first: a row with an action_id is about an action, a row
+   without one is about a visitor, and both carry the same hashed,
+   single-use, three-week token.
+   --------------------------------------------------------------------------- */
+
+export type DueAction = {
+  actionId: string;
+  visitorId: string;
+  visitorName: string;
+  chapterId: string;
+  memberId: string;
+  memberFirstName: string;
+  memberEmail: string;
+  action: string;
+  dueOn: string;
+  dueTime: string | null;
+  /** Already late, as opposed to due tomorrow. */
+  overdue: boolean;
+};
+
+/**
+ * Open actions worth nudging somebody about this morning.
+ *
+ * Two moments only: the day before, so it can still be done on time, and
+ * once it is late. Nudging every day in between is how a reminder becomes
+ * something people filter.
+ *
+ * An action is not nudged twice for the same reason -- the reminder rows
+ * record what has already gone out, which is the same guard the visitor
+ * reminders use.
+ */
+export async function selectDueActions(now = new Date()): Promise<DueAction[]> {
+  const today = now.toISOString().slice(0, 10);
+  const tomorrow = new Date(now.getTime() + 86_400_000).toISOString().slice(0, 10);
+
+  const rows = await db
+    .select({
+      actionId: crmFollowUpActions.id,
+      visitorId: crmFollowUpActions.visitorId,
+      visitorName: crmVisitors.name,
+      chapterId: crmVisitors.chapterId,
+      memberId: members.id,
+      memberFirstName: members.firstName,
+      memberEmail: members.email,
+      action: crmFollowUpActions.action,
+      dueOn: crmFollowUpActions.dueOn,
+      dueTime: crmFollowUpActions.dueTime,
+    })
+    .from(crmFollowUpActions)
+    .innerJoin(crmVisitors, eq(crmVisitors.id, crmFollowUpActions.visitorId))
+    .innerJoin(members, eq(members.id, crmFollowUpActions.ownerMemberId))
+    .where(
+      and(
+        isNull(crmFollowUpActions.doneAt),
+        isNull(crmVisitors.archivedAt),
+        eq(members.status, "active"),
+        // Due tomorrow, or already late.
+        sql`(${crmFollowUpActions.dueOn} = ${tomorrow} or ${crmFollowUpActions.dueOn} < ${today})`,
+        // Not already nudged for this reason.
+        sql`not exists (
+          select 1 from ${crmReminders} r
+           where r.action_id = ${crmFollowUpActions.id}
+             and r.sent_at is not null
+             and (
+               (${crmFollowUpActions.dueOn} = ${tomorrow} and r.due_at::date = ${crmFollowUpActions.dueOn})
+               or (${crmFollowUpActions.dueOn} < ${today} and r.due_at::date < ${crmFollowUpActions.dueOn})
+             )
+        )`,
+      ),
+    );
+
+  return rows.map((row) => ({
+    ...row,
+    memberFirstName: row.memberFirstName,
+    overdue: row.dueOn < today,
+  }));
+}
+
+/** A one-time link for "done", recorded so it is not sent twice. */
+export async function recordActionReminder(due: DueAction, now = new Date()) {
+  const { token, tokenHash, expiresAt } = createReminderToken(now);
+
+  const [row] = await db
+    .insert(crmReminders)
+    .values({
+      chapterId: due.chapterId,
+      visitorId: due.visitorId,
+      memberId: due.memberId,
+      actionId: due.actionId,
+      // Overdue nudges are stamped a day before the due date so the "not
+      // already nudged" test above can tell the two apart.
+      dueAt: new Date(
+        `${due.overdue ? shiftDay(due.dueOn, -1) : due.dueOn}T09:00:00Z`,
+      ),
+      tokenHash,
+      tokenExpiresAt: expiresAt,
+    })
+    .returning({ id: crmReminders.id });
+
+  return { reminderId: row!.id, token };
+}
+
+function shiftDay(iso: string, days: number): string {
+  const date = new Date(`${iso}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * "Done", from the email.
+ *
+ * Writes through the same conditional-on-null update the yes/no answers use,
+ * so a mail client prefetching the link and the member then pressing it do
+ * not make two entries.
+ */
+export async function answerDone(reminder: ResolvedReminder): Promise<boolean> {
+  if (!reminder.actionId) return false;
+
+  const marked = await db
+    .update(crmFollowUpActions)
+    .set({ doneAt: new Date(), doneByMemberId: reminder.memberId })
+    .where(
+      and(
+        eq(crmFollowUpActions.id, reminder.actionId),
+        isNull(crmFollowUpActions.doneAt),
+      ),
+    )
+    .returning({ id: crmFollowUpActions.id });
+
+  await db
+    .update(crmReminders)
+    .set({ answeredAt: new Date(), answer: "done" })
+    .where(and(eq(crmReminders.id, reminder.reminderId), isNull(crmReminders.answer)));
+
+  if (marked.length > 0) {
+    try {
+      await db.insert(crmNotes).values({
+        chapterId: reminder.chapterId,
+        visitorId: reminder.visitorId,
+        authorMemberId: reminder.memberId,
+        kind: "action_done",
+        body: "Marked done from the morning email.",
+      });
+    } catch {
+      // A missing log line must not undo the thing it described.
+    }
+  }
+
+  return true;
+}
+
+/**
+ * Stamped last, like every other reminder.
+ *
+ * Only stamped rows stop a second nudge going out, so a crash between
+ * writing the row and sending the email leaves it looking unsent -- which
+ * is the right way round to fail.
+ */
+export async function markActionReminderSent(
+  reminderId: string,
+  now = new Date(),
+): Promise<void> {
+  await db
+    .update(crmReminders)
+    .set({ sentAt: now })
+    .where(eq(crmReminders.id, reminderId));
 }

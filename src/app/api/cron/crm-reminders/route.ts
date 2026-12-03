@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
-import { buildCrmReminderEmail } from "@/lib/email/crm-reminder-email";
+import { buildCrmDigestEmail } from "@/lib/email/crm-digest-email";
 import { sendEmail } from "@/lib/email/resend";
 import {
   MAX_ATTEMPTS,
   findDueReminders,
+  markActionReminderSent,
   markReminderSent,
+  recordActionReminder,
   recordReminder,
+  selectDueActions,
   type DueReminder,
 } from "@/lib/crm/reminders";
 import { chapterCrmUrl } from "@/lib/crm-host";
@@ -96,44 +99,41 @@ export async function GET(request: Request) {
   const sent: string[] = [];
   const failed: { visitor: string; error: string }[] = [];
 
+  // Follow-up owners get nudged from here too, and crucially in the SAME
+  // email. Somebody who claimed two visitors and owns an action would
+  // otherwise get three emails on one morning from one system about the same
+  // few people, which is how a reminder becomes something people filter.
+  const dueActions = await selectDueActions(now);
+
+  // Grouped by the person who has to read it, not by the thing being chased.
+  type Pending = {
+    chapterId: string;
+    memberEmail: string;
+    memberFirstName: string;
+    visitors: { item: (typeof send)[number]; reminderId: string; token: string }[];
+    actions: { item: (typeof dueActions)[number]; reminderId: string; token: string }[];
+  };
+  const byMember = new Map<string, Pending>();
+
+  const pendingFor = (key: string, seed: Omit<Pending, "visitors" | "actions">) => {
+    const found = byMember.get(key);
+    if (found) return found;
+    const made: Pending = { ...seed, visitors: [], actions: [] };
+    byMember.set(key, made);
+    return made;
+  };
+
+  // The rows are written first and stamped last throughout: a crash in
+  // between leaves a row that looks unsent, and only stamped rows count
+  // towards the cap or stop a second nudge.
   for (const item of send) {
     try {
-      // The row is written first and stamped last: a crash in between leaves
-      // a row that looks unsent, and only stamped rows count towards the cap.
-      const slug = await slugFor(item.chapterId);
-      // A reminder whose chapter cannot be resolved has nowhere honest to
-      // point, so it is counted as failed rather than sent to whichever
-      // chapter happens to be first.
-      if (!slug) {
-        failed.push({ visitor: item.visitorName, error: "chapter not found" });
-        continue;
-      }
-
       const { reminderId, token } = await recordReminder(item, now);
-      const chapterSettings = await settingsFor(item.chapterId);
-      const email = buildCrmReminderEmail({
-        settings: chapterSettings,
+      pendingFor(`${item.chapterId}:${item.memberId}`, {
+        chapterId: item.chapterId,
+        memberEmail: item.memberEmail,
         memberFirstName: item.memberFirstName,
-        visitorName: item.visitorName,
-        visitorCompany: item.visitorCompany,
-        attempt: item.attempt,
-        maxAttempts: MAX_ATTEMPTS,
-        yesUrl: chapterCrmUrl(slug, `/r/${token}/yes`),
-        noUrl: chapterCrmUrl(slug, `/r/${token}/no`),
-      });
-
-      await sendEmail({
-        to: item.memberEmail,
-        subject: email.subject,
-        html: email.html,
-        text: email.text,
-        // Their own chapter on the From line. A nudge about a visitor in
-        // Saltline's pipeline should not arrive signed by another chapter.
-        fromName: chapterSettings.chapterName,
-      });
-
-      await markReminderSent(reminderId, item, now);
-      sent.push(`${item.memberEmail} → ${item.visitorName}`);
+      }).visitors.push({ item, reminderId, token });
     } catch (error) {
       failed.push({
         visitor: item.visitorName,
@@ -142,9 +142,89 @@ export async function GET(request: Request) {
     }
   }
 
+  for (const item of dueActions) {
+    try {
+      const { reminderId, token } = await recordActionReminder(item, now);
+      pendingFor(`${item.chapterId}:${item.memberId}`, {
+        chapterId: item.chapterId,
+        memberEmail: item.memberEmail,
+        memberFirstName: item.memberFirstName,
+      }).actions.push({ item, reminderId, token });
+    } catch (error) {
+      failed.push({
+        visitor: item.visitorName,
+        error: error instanceof Error ? error.message : "unknown",
+      });
+    }
+  }
+
+  for (const pending of byMember.values()) {
+    const first = pending.visitors[0]?.item.visitorName ?? pending.actions[0]?.item.visitorName ?? "";
+    try {
+      const slug = await slugFor(pending.chapterId);
+      // A nudge whose chapter cannot be resolved has nowhere honest to
+      // point, so it is counted as failed rather than sent to whichever
+      // chapter happens to be first.
+      if (!slug) {
+        failed.push({ visitor: first, error: "chapter not found" });
+        continue;
+      }
+
+      const chapterSettings = await settingsFor(pending.chapterId);
+      const email = buildCrmDigestEmail({
+        settings: chapterSettings,
+        memberFirstName: pending.memberFirstName,
+        visitors: pending.visitors.map(({ item, token }) => ({
+          name: item.visitorName,
+          company: item.visitorCompany,
+          attempt: item.attempt,
+          maxAttempts: MAX_ATTEMPTS,
+          yesUrl: chapterCrmUrl(slug, `/r/${token}/yes`),
+          noUrl: chapterCrmUrl(slug, `/r/${token}/no`),
+        })),
+        actions: pending.actions.map(({ item, token }) => ({
+          visitorName: item.visitorName,
+          action: item.action,
+          dueOn: item.dueOn,
+          dueTime: item.dueTime,
+          overdue: item.overdue,
+          doneUrl: chapterCrmUrl(slug, `/r/${token}/done`),
+        })),
+      });
+
+      await sendEmail({
+        to: pending.memberEmail,
+        subject: email.subject,
+        html: email.html,
+        text: email.text,
+        // Their own chapter on the From line. A nudge about a visitor in
+        // Saltline's pipeline should not arrive signed by another chapter.
+        fromName: chapterSettings.chapterName,
+      });
+
+      for (const { reminderId, item } of pending.visitors) {
+        await markReminderSent(reminderId, item, now);
+      }
+      for (const { reminderId } of pending.actions) {
+        await markActionReminderSent(reminderId, now);
+      }
+
+      sent.push(
+        `${pending.memberEmail} \u2192 ${pending.visitors.length} visitor(s), ${pending.actions.length} follow-up(s)`,
+      );
+    } catch (error) {
+      failed.push({
+        visitor: first,
+        error: error instanceof Error ? error.message : "unknown",
+      });
+    }
+  }
+
   return NextResponse.json({
     at: now.toISOString(),
     sent: sent.length,
+    emails: sent,
+    actionsNudged: dueActions.length,
     heldForTomorrow: held.length,
     failed,
   });

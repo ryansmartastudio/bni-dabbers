@@ -18,7 +18,7 @@ import { writeFileSync } from "node:fs";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../src/db";
 import { crmVisitors } from "../src/db/schema";
-import { buildCrmReminderEmail } from "../src/lib/email/crm-reminder-email";
+import { buildCrmDigestEmail } from "../src/lib/email/crm-digest-email";
 import { buildCrmWelcomeEmail } from "../src/lib/email/crm-welcome-email";
 import {
   buildMemberLinkedEmail,
@@ -66,18 +66,34 @@ async function main() {
     totalCount: counts?.total ?? 0,
   });
 
+  // The morning email as it is actually sent: one message covering the
+  // visitors somebody claimed AND the follow-ups they own, because somebody
+  // who is both should not get two.
   const token = "EXAMPLE-TOKEN";
-  const first = buildCrmReminderEmail({
-    settings, memberFirstName: "Harry", visitorName: "Dave Mason",
-    visitorCompany: "Mason Plumbing", attempt: 1, maxAttempts: 4,
+  const visitor = {
+    name: "Dave Mason", company: "Mason Plumbing", attempt: 1, maxAttempts: 4,
     yesUrl: chapterCrmUrl(chapter.slug, `/r/${token}/yes`),
     noUrl: chapterCrmUrl(chapter.slug, `/r/${token}/no`),
+  };
+  const first = buildCrmDigestEmail({
+    settings, memberFirstName: "Harry",
+    visitors: [visitor],
+    actions: [{
+      visitorName: "Pat Example", action: "Ring about the cost",
+      dueOn: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+      dueTime: "10:00", overdue: false,
+      doneUrl: chapterCrmUrl(chapter.slug, `/r/${token}/done`),
+    }],
   });
-  const last = buildCrmReminderEmail({
-    settings, memberFirstName: "Harry", visitorName: "Dave Mason",
-    visitorCompany: "Mason Plumbing", attempt: 4, maxAttempts: 4,
-    yesUrl: chapterCrmUrl(chapter.slug, `/r/${token}/yes`),
-    noUrl: chapterCrmUrl(chapter.slug, `/r/${token}/no`),
+  const last = buildCrmDigestEmail({
+    settings, memberFirstName: "Harry",
+    visitors: [{ ...visitor, attempt: 4 }],
+    actions: [{
+      visitorName: "Pat Example", action: "Ring about the cost",
+      dueOn: new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10),
+      dueTime: null, overdue: true,
+      doneUrl: chapterCrmUrl(chapter.slug, `/r/${token}/done`),
+    }],
   });
 
   // Every other email a member or a visitor of this chapter can receive.

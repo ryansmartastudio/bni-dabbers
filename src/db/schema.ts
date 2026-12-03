@@ -622,7 +622,12 @@ export const crmNoteKindEnum = pgEnum("crm_note_kind", [
   "follow_up_stage_change",
 ]);
 
-export const crmAnswerEnum = pgEnum("crm_answer", ["yes", "no"]);
+export const crmAnswerEnum = pgEnum("crm_answer", [
+  "yes",
+  "no",
+  /** A follow-up action, marked done from the morning email. */
+  "done",
+]);
 
 /* ---------------------------------------------------------------------------
    What happens after somebody actually visits.
@@ -967,6 +972,19 @@ export const crmReminders = pgTable(
       .notNull()
       .references(() => members.id, { onDelete: "cascade" }),
     /** 1-4. The cap is what stops this becoming spam. */
+    /**
+     * Set when this reminder is about a follow-up ACTION rather than about
+     * whether a visitor has been invited.
+     *
+     * Deliberately one nullable column on the system that works rather than
+     * a second reminder system: the token hashing, the three-week expiry,
+     * the single-use answer and the public route are all already here, and
+     * somebody who is both an action owner and a claimer should get one
+     * email rather than two.
+     */
+    actionId: uuid("action_id").references(() => crmFollowUpActions.id, {
+      onDelete: "cascade",
+    }),
     attempt: integer("attempt").default(1).notNull(),
     dueAt: timestamp("due_at", { withTimezone: true }).notNull(),
     /** Stamped only once Resend has accepted it, so a crash cannot double-send. */
