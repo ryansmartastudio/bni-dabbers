@@ -57,6 +57,7 @@
     "db:migrate-0030": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0030.ts",
     "test:visitor-import": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-visitor-import.ts",
     "test:walk-in": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-walk-in.ts",
+    "test:send-application": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-send-application.ts",
     "test:visitor-upload": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-visitor-upload.ts",
     "test:follow-up": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up.ts",
     "test:follow-up-board": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up-board.ts",

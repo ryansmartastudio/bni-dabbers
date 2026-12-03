@@ -110,7 +110,38 @@ export function FollowUpView({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-6">
         <header className="mb-4">
-          <h1 className="text-xl font-bold text-foreground">Visitor follow-up</h1>
+          <div className="flex items-baseline justify-between gap-3">
+            <h1 className="text-xl font-bold text-foreground">
+              Visitor follow-up
+            </h1>
+            {/* The board is the other half of this screen, not a setting
+                buried in a menu: the list is who needs rating, the board is
+                who is being converted. */}
+            <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+              {counts.duplicates > 0 ? (
+                <Link
+                  href="/crm/follow-up/duplicates"
+                  className="text-sm font-semibold text-bni"
+                >
+                  Duplicates
+                </Link>
+              ) : null}
+              <Link
+                href="/crm/follow-up/board"
+                className="text-sm font-semibold text-bni"
+              >
+                The board
+              </Link>
+              {may("edit_settings") ? (
+                <Link
+                  href="/crm/follow-up/settings"
+                  className="text-sm font-semibold text-muted"
+                >
+                  Settings
+                </Link>
+              ) : null}
+            </div>
+          </div>
           {/* Hidden on phones: somebody who opens this at 08:20 knows what it
               is, and the two buttons below are what they came for. */}
           <p className="mt-0.5 hidden text-sm text-muted sm:block">

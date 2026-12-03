@@ -4,8 +4,12 @@ import { useState, useTransition } from "react";
 import {
   addAction,
   addVisitorNote,
+  emailApplicationLink,
   markActionDone,
+  noteWhatsAppOpened,
+  previewMessage,
   rate,
+  type MessagePreview,
 } from "@/actions/follow-up";
 import { Sheet } from "@/components/crm/sheet";
 import type { FollowUpCapability } from "@/lib/crm/follow-up-roles";
@@ -63,6 +67,19 @@ export function VisitorSheet({
   } | null>(null);
 
   const [note, setNote] = useState("");
+
+  /** The application message, once somebody has asked to see it. */
+  const [preview, setPreview] = useState<MessagePreview | null>(null);
+  /**
+   * How the link went, which is not the same as whether it arrived.
+   *
+   * WhatsApp opens on the sender's own phone with the text waiting; whether
+   * they press send is between them and their thumb. Saying "sent" for that
+   * would put a confident lie on the screen and in the log.
+   */
+  const [sent, setSent] = useState<{ to: string; how: "email" | "whatsapp" } | null>(
+    null,
+  );
 
   function run(work: () => Promise<{ ok: boolean; error?: string }>) {
     setError(null);
@@ -237,6 +254,60 @@ export function VisitorSheet({
         </button>
       ) : null}
 
+      {/* The application link. This is what a rating of 1 is FOR, so it sits
+          with the rating rather than three screens away. */}
+      {may("send") ? (
+        <div className="mt-3">
+          {sent ? (
+            <p className="rounded-xl border border-[#1F7A3E] bg-[#F1F8F3] px-4 py-3 text-sm font-semibold text-[#1F7A3E]">
+              {sent.how === "email"
+                ? `Application link emailed to ${sent.to}.`
+                : `WhatsApp opened with the message ready for ${sent.to}. Press send in WhatsApp.`}{" "}
+              They have moved to &ldquo;Link sent&rdquo; on the board.
+            </p>
+          ) : preview ? (
+            <SendPanel
+              preview={preview}
+              pending={pending}
+              onCancel={() => setPreview(null)}
+              onEmail={() =>
+                run(async () => {
+                  const outcome = await emailApplicationLink(visitor.id);
+                  if (outcome.ok) {
+                    setSent({ to: outcome.data.to, how: "email" });
+                    setPreview(null);
+                  }
+                  return outcome;
+                })
+              }
+              onWhatsApp={() => {
+                // Opened first, recorded second. The window has to be opened
+                // by the tap itself or the phone blocks it.
+                window.open(preview.whatsApp!, "_blank", "noopener");
+                run(() => noteWhatsAppOpened(visitor.id));
+                setSent({ to: visitor.phone ?? "them", how: "whatsapp" });
+                setPreview(null);
+              }}
+            />
+          ) : (
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                run(async () => {
+                  const outcome = await previewMessage(visitor.id);
+                  if (outcome.ok) setPreview(outcome.data);
+                  return outcome;
+                })
+              }
+              className="min-h-[2.75rem] w-full rounded-xl border border-bni bg-white px-4 text-sm font-bold text-bni disabled:opacity-40"
+            >
+              Send the application link
+            </button>
+          )}
+        </div>
+      ) : null}
+
       <Divider />
 
       <section>
@@ -404,6 +475,75 @@ export function VisitorSheet({
         )}
       </section>
     </Sheet>
+  );
+}
+
+/**
+ * The message, in full, before it goes.
+ *
+ * Shown rather than summarised: it is a personal message with somebody's
+ * name in it, and the one way to know it reads right is to read it. The
+ * chapter's own link and sign-off are in there, so a chapter that has not
+ * set them never reaches this panel at all -- the preview refuses first.
+ */
+function SendPanel({
+  preview,
+  pending,
+  onCancel,
+  onEmail,
+  onWhatsApp,
+}: {
+  preview: MessagePreview;
+  pending: boolean;
+  onCancel: () => void;
+  onEmail: () => void;
+  onWhatsApp: () => void;
+}) {
+  return (
+    <div className="rounded-2xl border-2 border-bni bg-white p-3">
+      <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-ink-muted">
+        {preview.subject}
+      </p>
+      <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+        {preview.body}
+      </p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="min-h-[2.75rem] flex-1 rounded-xl border border-border px-3 text-sm font-semibold text-muted"
+        >
+          Not yet
+        </button>
+        {preview.whatsApp ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onWhatsApp}
+            className="min-h-[2.75rem] flex-1 rounded-xl bg-[#1F7A3E] px-3 text-sm font-bold text-white disabled:opacity-40"
+          >
+            WhatsApp
+          </button>
+        ) : null}
+        {preview.email ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={onEmail}
+            className="min-h-[2.75rem] flex-1 rounded-xl bg-bni px-3 text-sm font-bold text-white disabled:opacity-40"
+          >
+            {pending ? "Sending…" : "Email it"}
+          </button>
+        ) : null}
+      </div>
+
+      {!preview.email && !preview.whatsApp ? (
+        <p className="mt-2 text-xs text-ink-muted">
+          No email or phone on this record, so there is nowhere to send it.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

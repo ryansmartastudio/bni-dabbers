@@ -109,7 +109,8 @@ async function main() {
   console.log("\nSpotting two records for one person");
   const candidate = (over: Partial<Parameters<typeof findDuplicateGroups>[0][number]>) => ({
     id: "x", name: "Ann Shaw", nameKey: normaliseText("Ann Shaw"),
-    emailKey: null, phoneKey: null, company: null, lastVisitDate: null,
+    emailKey: null, phoneKey: null, email: null, phone: null,
+    company: null, lastVisitDate: null,
     createdAt: "2026-01-01", ...over,
   });
   const byName = findDuplicateGroups([

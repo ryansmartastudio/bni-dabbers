@@ -3,8 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { crmNotes, crmVisitors } from "@/db/schema";
+import { crmNotes, crmVisitors, members } from "@/db/schema";
+import { updateChapterSettings } from "@/lib/settings";
 import { addWalkIn, type NewWalkIn } from "@/lib/crm/walk-in";
+import { mergeVisitors } from "@/lib/crm/duplicates";
+import {
+  previewApplicationMessage,
+  recordWhatsAppOpened,
+  sendApplicationEmail,
+} from "@/lib/crm/send-application";
+import {
+  NOT_PROCEEDING_LABELS,
+  isBoardStage,
+  markJoined,
+  markNotProceeding,
+  moveToStage,
+} from "@/lib/crm/conversion-board";
 import { importVisitorReport } from "@/lib/crm/visitor-import-apply";
 import {
   can,
@@ -267,5 +281,319 @@ export async function addVisitorNote(
   });
 
   revalidatePath("/crm/follow-up");
+  return { ok: true };
+}
+
+/**
+ * Move a card, in either direction.
+ *
+ * Both directions matter: dragging works at a desk and not on a bus, so
+ * every card carries a back button as well as a forward one, and a mis-tap
+ * is undone with one press rather than a support request.
+ */
+export async function moveCard(
+  visitorId: string,
+  stage: string,
+): Promise<ActionResult> {
+  const { member, may } = await allowed("move", visitorId);
+  if (!may) {
+    return { ok: false, error: "You can move the cards whose follow-up is yours." };
+  }
+  if (!isBoardStage(stage)) return { ok: false, error: "That isn't a column." };
+
+  const outcome = await moveToStage({
+    chapterId: member.chapterId,
+    visitorId,
+    stage,
+    byMemberId: member.id,
+  });
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/crm/follow-up/board");
+  revalidatePath("/crm/follow-up");
+  return { ok: true };
+}
+
+/** They joined. The number the whole thing exists to produce. */
+export async function cardJoined(visitorId: string): Promise<ActionResult> {
+  const { member, may } = await allowed("move", visitorId);
+  if (!may) {
+    return { ok: false, error: "You can move the cards whose follow-up is yours." };
+  }
+
+  const outcome = await markJoined({
+    chapterId: member.chapterId,
+    visitorId,
+    byMemberId: member.id,
+  });
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/crm/follow-up/board");
+  revalidatePath("/crm/follow-up");
+  return { ok: true };
+}
+
+/**
+ * Not proceeding -- kept in touch with, or closed.
+ *
+ * `keep` is the difference between "not now" and "no". Timing and cost are
+ * both answers that change, so most of these should be kept.
+ */
+export async function cardNotProceeding(
+  visitorId: string,
+  reason: string,
+  keep: boolean,
+): Promise<ActionResult> {
+  const { member, may } = await allowed("move", visitorId);
+  if (!may) {
+    return { ok: false, error: "You can close the cards whose follow-up is yours." };
+  }
+  if (!(reason in NOT_PROCEEDING_LABELS)) {
+    return { ok: false, error: "Pick a reason." };
+  }
+
+  const outcome = await markNotProceeding({
+    chapterId: member.chapterId,
+    visitorId,
+    reason: reason as Parameters<typeof markNotProceeding>[0]["reason"],
+    keep,
+    byMemberId: member.id,
+  });
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/crm/follow-up/board");
+  revalidatePath("/crm/follow-up");
+  return { ok: true };
+}
+
+/**
+ * Fold one or more records into one.
+ *
+ * Done here one pair at a time rather than all at once, because there is no
+ * transaction: each merge is complete on its own, so a failure halfway
+ * leaves the ones already done correct and the rest still separate, which is
+ * the state a person can act on.
+ */
+export async function mergeDuplicates(
+  keepId: string,
+  mergeIds: string[],
+): Promise<ActionResult<{ merged: number }>> {
+  const { member, may } = await allowed("merge");
+  if (!may) {
+    return { ok: false, error: "Only the leadership team and VO can merge records." };
+  }
+  if (mergeIds.length === 0) return { ok: false, error: "Nothing to merge." };
+
+  let merged = 0;
+  for (const mergeId of mergeIds) {
+    const outcome = await mergeVisitors({
+      chapterId: member.chapterId,
+      keepId,
+      mergeId,
+      byMemberId: member.id,
+    });
+    if (!outcome.ok) {
+      // What has already been folded in stays folded in; say how far it got.
+      return {
+        ok: false,
+        error: merged === 0
+          ? outcome.error
+          : `${merged} merged, then: ${outcome.error}`,
+      };
+    }
+    merged += 1;
+  }
+
+  revalidatePath("/crm/follow-up/duplicates");
+  revalidatePath("/crm/follow-up");
+  return { ok: true, data: { merged } };
+}
+
+/**
+ * Who runs the follow-up process.
+ *
+ * Roles are stored per member rather than read off their BNI title, which
+ * was Ryan's call and stands up: chapter_roles is free text typed per
+ * member, Saltline has none of it filled in, and a permission that depends
+ * on somebody spelling "Visitor Orientation" the same way twice is not a
+ * permission.
+ *
+ * Narrower than running the process on purpose: handing out roles is how
+ * somebody gives themselves one.
+ */
+export async function setFollowUpRoles(
+  memberId: string,
+  roles: string[],
+): Promise<ActionResult> {
+  const { member, may } = await allowed("edit_settings");
+  if (!may) {
+    return { ok: false, error: "Only the VO coordinator and DC can change who runs the process." };
+  }
+
+  // Only the roles this app knows, so a stray string grants nothing.
+  const wanted = rolesFrom(roles);
+
+  const updated = await db
+    .update(members)
+    .set({ followUpRoles: wanted, updatedAt: new Date() })
+    .where(and(eq(members.id, memberId), eq(members.chapterId, member.chapterId)))
+    .returning({ id: members.id });
+
+  if (updated.length === 0) {
+    return { ok: false, error: "That isn't somebody in this chapter." };
+  }
+
+  revalidatePath("/crm/follow-up/who");
+  return { ok: true };
+}
+
+/**
+ * The chapter's application link and how its messages sign off.
+ *
+ * A narrower gate than running the process, because these two change what
+ * every message to every visitor says. The link in particular is the whole
+ * point of a rating of 1, and it is per chapter rather than a template with
+ * an id slotted in: the chapters' forms are on different hosts entirely.
+ */
+export async function saveFollowUpSettings(input: {
+  applicationUrl: string;
+  messageSignOff: string;
+}): Promise<ActionResult> {
+  const { member, may } = await allowed("edit_settings");
+  if (!may) {
+    return { ok: false, error: "Only the VO coordinator and DC can change these." };
+  }
+
+  const url = input.applicationUrl.trim();
+  if (url !== "") {
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return { ok: false, error: "That application link isn't a web address." };
+    }
+    // A link that goes out by email and WhatsApp has to be one a phone will
+    // open. Anything else is a broken message nobody finds out about.
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { ok: false, error: "The application link needs to start with https://" };
+    }
+  }
+
+  // Through the settings module, never the table: that is the one place a
+  // settings row is written, and the lint rule exists because the second
+  // reader of this table was written before the rule was.
+  await updateChapterSettings(member.chapterId, {
+    applicationUrl: url || null,
+    messageSignOff: input.messageSignOff.trim().slice(0, 120) || null,
+  });
+
+  revalidatePath("/crm/follow-up/settings");
+  revalidatePath("/crm/follow-up");
+  return { ok: true };
+}
+
+/**
+ * The mornings the chapter did not meet.
+ *
+ * Only the exceptions are stored: every other meeting date is generated
+ * from the chapter's meeting day. That is the short list a human can keep
+ * right, and it is what makes "visitors per meeting" divide by a true
+ * number rather than by every Thursday in the year.
+ */
+export async function setMeetingsNotHeld(
+  dates: string[],
+): Promise<ActionResult> {
+  const { member, may } = await allowed("edit_settings");
+  if (!may) {
+    return { ok: false, error: "Only the VO coordinator and DC can change the calendar." };
+  }
+
+  const clean = [...new Set(dates.filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)))]
+    .sort();
+
+  await updateChapterSettings(member.chapterId, { meetingsNotHeld: clean });
+
+  revalidatePath("/crm/follow-up/settings");
+  revalidatePath("/crm/follow-up");
+  return { ok: true };
+}
+
+export type MessagePreview = {
+  subject: string;
+  body: string;
+  email: string | null;
+  whatsApp: string | null;
+};
+
+/** The message as it will go out, before it does. */
+export async function previewMessage(
+  visitorId: string,
+): Promise<ActionResult<MessagePreview>> {
+  const { member, may } = await allowed("send", visitorId);
+  if (!may) {
+    return { ok: false, error: "You can send to the visitors whose follow-up is yours." };
+  }
+
+  const outcome = await previewApplicationMessage({
+    chapterId: member.chapterId,
+    visitorId,
+  });
+  if (!outcome.ok) return outcome;
+
+  return {
+    ok: true,
+    data: {
+      subject: outcome.subject,
+      body: outcome.body,
+      email: outcome.email,
+      whatsApp: outcome.whatsApp,
+    },
+  };
+}
+
+/** Email it, log it, move the card. */
+export async function emailApplicationLink(
+  visitorId: string,
+): Promise<ActionResult<{ to: string }>> {
+  const { member, may } = await allowed("send", visitorId);
+  if (!may) {
+    return { ok: false, error: "You can send to the visitors whose follow-up is yours." };
+  }
+
+  const outcome = await sendApplicationEmail({
+    chapterId: member.chapterId,
+    visitorId,
+    byMemberId: member.id,
+  });
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/crm/follow-up");
+  revalidatePath("/crm/follow-up/board");
+  return { ok: true, data: { to: outcome.to } };
+}
+
+/**
+ * They opened WhatsApp with the message in it.
+ *
+ * Called after the link is opened, not instead of opening it. The log says
+ * "opened" rather than "sent" because that is all this can honestly know.
+ */
+export async function noteWhatsAppOpened(
+  visitorId: string,
+): Promise<ActionResult> {
+  const { member, may } = await allowed("send", visitorId);
+  if (!may) {
+    return { ok: false, error: "You can send to the visitors whose follow-up is yours." };
+  }
+
+  const outcome = await recordWhatsAppOpened({
+    chapterId: member.chapterId,
+    visitorId,
+    byMemberId: member.id,
+  });
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/crm/follow-up");
+  revalidatePath("/crm/follow-up/board");
   return { ok: true };
 }

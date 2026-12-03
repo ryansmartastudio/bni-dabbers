@@ -29,6 +29,9 @@ export type DuplicateCandidate = {
   nameKey: string;
   emailKey: string | null;
   phoneKey: string | null;
+  /** Shown, unlike the keys, which are normalised beyond recognising. */
+  email: string | null;
+  phone: string | null;
   company: string | null;
   lastVisitDate: string | null;
   createdAt: string;
@@ -107,6 +110,8 @@ export async function duplicatesIn(chapterId: string): Promise<DuplicateGroup[]>
       nameKey: crmVisitors.nameKey,
       emailKey: crmVisitors.emailKey,
       phoneKey: crmVisitors.phoneKey,
+      email: crmVisitors.email,
+      phone: crmVisitors.phone,
       company: crmVisitors.company,
       lastVisitDate: crmVisitors.lastVisitDate,
       createdAt: crmVisitors.createdAt,
