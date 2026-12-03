@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<!--
+  A stand-in for BNI Connect's Chapter Visitor Report.
+
+  Invented people, real SHAPE. Everything here that looks odd is copied from
+  the report Harry downloaded for Saltline on 2 December 2026: the metadata
+  block above the header, the chapter name written two different ways, and
+  above all the ss:Index gaps -- the header occupies columns 0,1,2,3,5,6,7,9,
+  11,12,14,15,16,18,19, so a parser reading positionally puts Email into an
+  address field and never says a word about it.
+
+  Nobody real is in here, so it can live in the repository. The test also
+  accepts a path to a genuine export for a one-off check.
+-->
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+<Worksheet ss:Name="Report"><Table>
+<Row><Cell><Data ss:Type="String">Chapter &gt; Chapter Visitor Report</Data></Cell><Cell ss:Index="18"><Data ss:Type="String"></Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Running User</Data></Cell><Cell ss:Index="5"><Data ss:Type="String">Run At</Data></Cell><Cell ss:Index="9"><Data ss:Type="String">Country</Data></Cell><Cell ss:Index="14"><Data ss:Type="String">Region</Data></Cell><Cell ss:Index="18"><Data ss:Type="String">Chapter</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">A Host</Data></Cell><Cell ss:Index="5"><Data ss:Type="DateTime">2026-12-02T15:08:15.000</Data></Cell><Cell ss:Index="9"><Data ss:Type="String">United Kingdom</Data></Cell><Cell ss:Index="14"><Data ss:Type="String">Cheshire East</Data></Cell><Cell ss:Index="18"><Data ss:Type="String">Saltline BNI (Congleton Mid Morning)</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Parameters</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Chapter:</Data></Cell><Cell ss:Index="11"><Data ss:Type="String">Saltline BNI (Congleton Mid Morning)</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">From:</Data></Cell><Cell ss:Index="11"><Data ss:Type="DateTime">2026-09-01T00:00:00.000</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">To:</Data></Cell><Cell ss:Index="11"><Data ss:Type="DateTime">2026-12-09T00:00:00.000</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">First Name:</Data></Cell><Cell ss:Index="11"><Data ss:Type="String"></Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Last Name:</Data></Cell><Cell ss:Index="11"><Data ss:Type="String"></Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">First Name</Data></Cell><Cell><Data ss:Type="String">Last Name</Data></Cell><Cell><Data ss:Type="String">Company</Data></Cell><Cell><Data ss:Type="String">Profession</Data></Cell><Cell ss:Index="6"><Data ss:Type="String">Email</Data></Cell><Cell><Data ss:Type="String">Phone</Data></Cell><Cell><Data ss:Type="String">Address Line One</Data></Cell><Cell ss:Index="10"><Data ss:Type="String">Address Line Two</Data></Cell><Cell ss:Index="12"><Data ss:Type="String">City</Data></Cell><Cell><Data ss:Type="String">State</Data></Cell><Cell ss:Index="15"><Data ss:Type="String">Postcode</Data></Cell><Cell><Data ss:Type="String">Country</Data></Cell><Cell><Data ss:Type="String">Visit Date</Data></Cell><Cell ss:Index="19"><Data ss:Type="String">Invited By</Data></Cell><Cell><Data ss:Type="String">Visitor Type</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Ann</Data></Cell><Cell><Data ss:Type="String">O&apos;Brien</Data></Cell><Cell><Data ss:Type="String">Brien &amp; Co</Data></Cell><Cell><Data ss:Type="String">Roofer</Data></Cell><Cell ss:Index="6"><Data ss:Type="String">ANN@example.co.uk</Data></Cell><Cell><Data ss:Type="String">07700 900111</Data></Cell><Cell><Data ss:Type="String">1 Test Street</Data></Cell><Cell ss:Index="12"><Data ss:Type="String">Crewe</Data></Cell><Cell ss:Index="15"><Data ss:Type="String">CW1 1AA</Data></Cell><Cell><Data ss:Type="String">GB</Data></Cell><Cell><Data ss:Type="DateTime">2026-09-09T00:00:00.000</Data></Cell><Cell ss:Index="19"><Data ss:Type="String">Charlotte Thomasson</Data></Cell><Cell><Data ss:Type="String">First Visit</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Ben</Data></Cell><Cell><Data ss:Type="String">Tate</Data></Cell><Cell><Data ss:Type="String">Tate Joinery</Data></Cell><Cell><Data ss:Type="String">Joiner</Data></Cell><Cell ss:Index="6"><Data ss:Type="String">ben@example.co.uk</Data></Cell><Cell><Data ss:Type="String">+447700900222</Data></Cell><Cell ss:Index="17"><Data ss:Type="DateTime">2026-10-14T00:00:00.000</Data></Cell><Cell ss:Index="19"><Data ss:Type="String">Neil Morgan</Data></Cell><Cell><Data ss:Type="String">Repeat Visitor</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Cara</Data></Cell><Cell><Data ss:Type="String">Webb</Data></Cell><Cell><Data ss:Type="String">Webb Ltd</Data></Cell><Cell><Data ss:Type="String">Accountant</Data></Cell><Cell ss:Index="6"><Data ss:Type="String">cara@example.co.uk</Data></Cell><Cell><Data ss:Type="String">07700900333</Data></Cell><Cell ss:Index="17"><Data ss:Type="DateTime">2026-10-14T00:00:00.000</Data></Cell><Cell ss:Index="19"><Data ss:Type="String">Sally Tooze</Data></Cell><Cell><Data ss:Type="String">Substitute</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Dev</Data></Cell><Cell><Data ss:Type="String">Rao</Data></Cell><Cell><Data ss:Type="String">BNI</Data></Cell><Cell><Data ss:Type="String">Givers Gain®</Data></Cell><Cell ss:Index="6"><Data ss:Type="String">dev@example.com</Data></Cell><Cell><Data ss:Type="String">07700900444</Data></Cell><Cell ss:Index="17"><Data ss:Type="DateTime">2026-11-11T00:00:00.000</Data></Cell><Cell ss:Index="19"><Data ss:Type="String">Dev Rao</Data></Cell><Cell><Data ss:Type="String">Guest</Data></Cell></Row>
+<Row><Cell><Data ss:Type="String">Eve</Data></Cell><Cell><Data ss:Type="String">Hart</Data></Cell><Cell ss:Index="6"><Data ss:Type="String"></Data></Cell><Cell><Data ss:Type="String"></Data></Cell><Cell ss:Index="17"><Data ss:Type="DateTime">2026-11-11T00:00:00.000</Data></Cell><Cell ss:Index="19"><Data ss:Type="String">Edward Williams</Data></Cell><Cell><Data ss:Type="String">First Visit</Data></Cell></Row>
+<Row><Cell ss:Index="3"><Data ss:Type="String">Orphan row with no name</Data></Cell></Row>
+</Table></Worksheet>
+</Workbook>
