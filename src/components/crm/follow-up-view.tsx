@@ -11,8 +11,12 @@ import {
   type FollowUpFilter,
   type FollowUpRow,
 } from "@/lib/crm/follow-up-list";
+import type { FollowUpVisitor } from "@/lib/crm/follow-up-list";
 import type { HeadlineStats, WorkQueues } from "@/lib/crm/follow-up-stats";
 import { conversionLine } from "@/lib/crm/follow-up-stats";
+import { AddVisitorSheet } from "@/components/crm/add-visitor-sheet";
+import { UploadSheet } from "@/components/crm/upload-sheet";
+import { VisitorSheet, type SheetMember } from "@/components/crm/visitor-sheet";
 
 /**
  * Visitor follow-up, as somebody sees it at twenty past eight.
@@ -36,6 +40,21 @@ export type FollowUpViewProps = {
   filter: FollowUpFilter;
   chapterName: string;
   can: FollowUpCapability[];
+  /**
+   * Which sheet is open, taken from the URL rather than from state.
+   *
+   * So Back closes it -- which is what the back gesture means on a phone --
+   * and a visitor is a link somebody can send. The list underneath never
+   * unmounts either way, so closing returns to the same scroll position and
+   * the same tab.
+   */
+  sheet: "upload" | "add" | null;
+  visitor: FollowUpVisitor | null;
+  /** The day the chapter last met, which a hand-added visit starts at. */
+  lastMeetingDate: string;
+  /** Who a follow-up can be given to: anybody in the chapter, per the brief. */
+  members: SheetMember[];
+  meId: string;
 };
 
 export function FollowUpView({
@@ -45,6 +64,11 @@ export function FollowUpView({
   filter,
   chapterName,
   can,
+  sheet,
+  visitor,
+  lastMeetingDate,
+  members,
+  meId,
 }: FollowUpViewProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -56,7 +80,30 @@ export function FollowUpView({
   function show(next: FollowUpFilter) {
     const query = new URLSearchParams(params.toString());
     query.set("show", next);
-    startTransition(() => router.push(`${pathname}?${query}`, { scroll: false }));
+    // The tab is not a sheet; changing it should not leave one open behind.
+    query.delete("open");
+    query.delete("visitor");
+    startTransition(() =>
+      router.push(`${pathname}?${query}`, { scroll: false }),
+    );
+  }
+
+  /** A link that keeps the tab somebody is on and opens a sheet over it. */
+  function sheetHref(key: "open" | "visitor", value: string): string {
+    const query = new URLSearchParams(params.toString());
+    query.set(key, value);
+    return `${pathname}?${query}`;
+  }
+
+  /** Closing drops the sheet out of the URL and leaves everything else. */
+  function closeSheet() {
+    const query = new URLSearchParams(params.toString());
+    query.delete("open");
+    query.delete("visitor");
+    const next = query.toString();
+    startTransition(() =>
+      router.push(next ? `${pathname}?${next}` : pathname, { scroll: false }),
+    );
   }
 
   return (
@@ -72,20 +119,32 @@ export function FollowUpView({
           </p>
         </header>
 
-        {may("upload") ? (
-          <div className="mb-5 grid grid-cols-2 gap-2">
-            <Link
-              href={`${pathname}/upload`}
-              className="flex min-h-[3.25rem] items-center justify-center rounded-2xl bg-bni px-4 text-center text-sm font-bold text-white"
-            >
-              Upload report
-            </Link>
-            <Link
-              href={`${pathname}/add`}
-              className="flex min-h-[3.25rem] items-center justify-center rounded-2xl border border-border bg-white px-4 text-center text-sm font-bold text-foreground"
-            >
-              Add a visitor
-            </Link>
+        {may("upload") || may("add_visitor") ? (
+          <div
+            className={`mb-5 grid gap-2 ${
+              may("upload") && may("add_visitor")
+                ? "grid-cols-2"
+                : "grid-cols-1"
+            }`}
+          >
+            {may("upload") ? (
+              <Link
+                href={sheetHref("open", "upload")}
+                scroll={false}
+                className="flex min-h-[3.25rem] items-center justify-center rounded-2xl bg-bni px-4 text-center text-sm font-bold text-white"
+              >
+                Upload report
+              </Link>
+            ) : null}
+            {may("add_visitor") ? (
+              <Link
+                href={sheetHref("open", "add")}
+                scroll={false}
+                className="flex min-h-[3.25rem] items-center justify-center rounded-2xl border border-border bg-white px-4 text-center text-sm font-bold text-foreground"
+              >
+                Add a visitor
+              </Link>
+            ) : null}
           </div>
         ) : null}
 
@@ -136,12 +195,32 @@ export function FollowUpView({
           <ul className="space-y-2">
             {rows.map((row) => (
               <li key={row.id}>
-                <VisitorRow row={row} href={`${pathname}/${row.id}`} />
+                <VisitorRow row={row} href={sheetHref("visitor", row.id)} />
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      {sheet === "upload" ? <UploadSheet onClose={closeSheet} /> : null}
+      {sheet === "add" ? (
+        <AddVisitorSheet
+          lastMeetingDate={lastMeetingDate}
+          onClose={closeSheet}
+          // Closing on success is enough: the action revalidated the page, so
+          // the list behind has already got them on it.
+          onAdded={closeSheet}
+        />
+      ) : null}
+      {visitor ? (
+        <VisitorSheet
+          visitor={visitor}
+          can={can}
+          members={members}
+          meId={meId}
+          onClose={closeSheet}
+        />
+      ) : null}
     </div>
   );
 }

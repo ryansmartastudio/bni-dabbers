@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
 import { FollowUpView } from "@/components/crm/follow-up-view";
-import { filterCounts, listFollowUpVisitors, readFilter } from "@/lib/crm/follow-up-list";
+import {
+  filterCounts,
+  getFollowUpVisitor,
+  listFollowUpVisitors,
+  readFilter,
+} from "@/lib/crm/follow-up-list";
 import { capabilitiesOf, rolesFrom } from "@/lib/crm/follow-up-roles";
 import { headlineStats, workQueues } from "@/lib/crm/follow-up-stats";
 import { requireChapterMember } from "@/lib/member-access";
+import { getActiveMembers } from "@/lib/members";
+import { lastMeetingOnOrBefore } from "@/lib/crm/meeting-calendar";
 import { getChapterSettingsFor } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
@@ -26,15 +33,27 @@ export default async function FollowUpPage({
   searchParams,
 }: PageProps<"/crm/follow-up">) {
   const { member, role, platformAdmin } = await requireChapterMember();
-  const { show } = await searchParams;
+  const { show, open, visitor: visitorId } = await searchParams;
   const filter = readFilter(show);
 
-  const [rows, counts, stats, queues, settings] = await Promise.all([
+  // Which overlay is open lives in the URL, so Back closes it and a visitor
+  // is a link. An id for somebody in another chapter simply finds nothing --
+  // the lookup is scoped, so a guessed id is a closed sheet, not a leak.
+  const asked = first(open);
+  const sheet = asked === "upload" || asked === "add" ? asked : null;
+  const wanted = first(visitorId);
+
+  const [rows, counts, stats, queues, settings, visitor, chapterMembers] =
+    await Promise.all([
     listFollowUpVisitors({ chapterId: member.chapterId, filter }),
     filterCounts(member.chapterId),
     headlineStats(member.chapterId),
     workQueues(member.chapterId),
     getChapterSettingsFor(member.chapterId),
+    wanted
+      ? getFollowUpVisitor({ chapterId: member.chapterId, visitorId: wanted })
+      : null,
+    getActiveMembers(member.chapterId),
   ]);
 
   return (
@@ -51,6 +70,19 @@ export default async function FollowUpPage({
         roles: rolesFrom(member.followUpRoles),
         isAdmin: role === "admin" || platformAdmin,
       })}
+      sheet={sheet}
+      visitor={visitor}
+      lastMeetingDate={lastMeetingOnOrBefore(settings.meetingDay)}
+      members={chapterMembers.map((one) => ({
+        id: one.id,
+        name: `${one.firstName} ${one.lastName}`.trim(),
+      }))}
+      meId={member.id}
     />
   );
+}
+
+/** A search param can arrive repeated; the first one is the answer. */
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
 }

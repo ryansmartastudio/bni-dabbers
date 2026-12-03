@@ -29,23 +29,17 @@ import {
 
 export type FollowUpResult = { ok: true } | { ok: false; error: string };
 
-/** Ratings are 1, 2 or 3 and nothing else, whatever arrives. */
-export function isRating(value: number): value is 1 | 2 | 3 {
-  return value === 1 || value === 2 || value === 3;
-}
+import {
+  RATING_LABELS as LABELS,
+  isRating as isValidRating,
+} from "@/lib/crm/follow-up-rules";
 
-export const RATING_LABELS: Record<1 | 2 | 3, string> = {
-  1: "Ready to apply",
-  2: "Interested, with questions",
-  3: "Not right now",
-};
-
-/** How long before somebody should have been contacted. Harry's numbers. */
-export const CONTACT_WITHIN_HOURS: Record<1 | 2 | 3, number> = {
-  1: 24,
-  2: 48,
-  3: 48,
-};
+// The pure rules live next door so the screens can import them too.
+export {
+  CONTACT_WITHIN_HOURS,
+  RATING_LABELS,
+  isRating,
+} from "@/lib/crm/follow-up-rules";
 
 /**
  * One visitor's rating, written with the log entry that explains it.
@@ -61,7 +55,7 @@ export async function rateVisitor(input: {
   notes?: string;
   byMemberId: string | null;
 }): Promise<FollowUpResult> {
-  if (!isRating(input.rating)) {
+  if (!isValidRating(input.rating)) {
     return { ok: false, error: "A visitor is rated 1, 2 or 3." };
   }
 
@@ -97,7 +91,7 @@ export async function rateVisitor(input: {
   }
 
   await log(input.chapterId, input.visitorId, input.byMemberId, "rated",
-    `Rated ${input.rating} — ${RATING_LABELS[input.rating]}.` +
+    `Rated ${input.rating} — ${LABELS[input.rating]}.` +
       (input.notes?.trim() ? ` ${input.notes.trim()}` : ""));
 
   return { ok: true };

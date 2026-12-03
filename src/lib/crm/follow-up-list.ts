@@ -1,6 +1,12 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { crmFollowUpActions, crmVisitors, members } from "@/db/schema";
+import {
+  crmFollowUpActions,
+  crmNotes,
+  crmVisitors,
+  crmVisits,
+  members,
+} from "@/db/schema";
 import { duplicatesIn } from "@/lib/crm/duplicates";
 import { toIso } from "@/lib/crm/meeting-calendar";
 
@@ -229,5 +235,138 @@ export async function filterCounts(
     overdue: row?.overdue ?? 0,
     duplicates,
     all: row?.all ?? 0,
+  };
+}
+
+export type VisitRecord = {
+  visitDate: string;
+  visitType: string;
+  invitedBy: string | null;
+};
+
+export type ActivityRecord = {
+  kind: string;
+  body: string;
+  at: string;
+  author: string | null;
+};
+
+export type OpenActionRecord = {
+  id: string;
+  action: string;
+  dueOn: string;
+  dueTime: string | null;
+  ownerName: string | null;
+  doneAt: string | null;
+  overdue: boolean;
+};
+
+export type FollowUpVisitor = FollowUpRow & {
+  visits: VisitRecord[];
+  actions: OpenActionRecord[];
+  activity: ActivityRecord[];
+  notProceedingReason: string | null;
+  voRemovedReason: string | null;
+};
+
+/**
+ * One visitor, with everything said about them.
+ *
+ * Fetched whole rather than in pieces because it opens in a sheet over the
+ * list: there is one render, and a record that filled in section by section
+ * would flicker through three layouts on a phone.
+ *
+ * Scoped by chapter as well as by id, so an id from somewhere else is simply
+ * not found.
+ */
+export async function getFollowUpVisitor(input: {
+  chapterId: string;
+  visitorId: string;
+  today?: Date;
+}): Promise<FollowUpVisitor | null> {
+  const rows = await listFollowUpVisitors({
+    chapterId: input.chapterId,
+    filter: "all",
+    today: input.today,
+  });
+  const row = rows.find((candidate) => candidate.id === input.visitorId);
+
+  // Not in the "all" list means they have never visited -- still on the
+  // invite pipeline, or another chapter's entirely. Either way, not here.
+  if (!row) return null;
+
+  const iso = toIso(input.today ?? new Date());
+
+  const [extra] = await db
+    .select({
+      notProceedingReason: crmVisitors.notProceedingReason,
+      voRemovedReason: crmVisitors.voRemovedReason,
+    })
+    .from(crmVisitors)
+    .where(eq(crmVisitors.id, input.visitorId))
+    .limit(1);
+
+  const visits = await db
+    .select({
+      visitDate: crmVisits.visitDate,
+      visitType: crmVisits.visitType,
+      invitedBy: crmVisits.invitedBy,
+    })
+    .from(crmVisits)
+    .where(eq(crmVisits.visitorId, input.visitorId))
+    .orderBy(desc(crmVisits.visitDate));
+
+  const actions = await db
+    .select({
+      id: crmFollowUpActions.id,
+      action: crmFollowUpActions.action,
+      dueOn: crmFollowUpActions.dueOn,
+      dueTime: crmFollowUpActions.dueTime,
+      doneAt: crmFollowUpActions.doneAt,
+      ownerFirst: members.firstName,
+      ownerLast: members.lastName,
+    })
+    .from(crmFollowUpActions)
+    .leftJoin(members, eq(members.id, crmFollowUpActions.ownerMemberId))
+    .where(eq(crmFollowUpActions.visitorId, input.visitorId))
+    .orderBy(crmFollowUpActions.dueOn);
+
+  const activity = await db
+    .select({
+      kind: crmNotes.kind,
+      body: crmNotes.body,
+      at: crmNotes.createdAt,
+      authorFirst: members.firstName,
+      authorLast: members.lastName,
+    })
+    .from(crmNotes)
+    .leftJoin(members, eq(members.id, crmNotes.authorMemberId))
+    .where(eq(crmNotes.visitorId, input.visitorId))
+    .orderBy(desc(crmNotes.createdAt));
+
+  return {
+    ...row,
+    notProceedingReason: extra?.notProceedingReason ?? null,
+    voRemovedReason: extra?.voRemovedReason ?? null,
+    visits,
+    actions: actions.map((action) => ({
+      id: action.id,
+      action: action.action,
+      dueOn: action.dueOn,
+      dueTime: action.dueTime,
+      doneAt: action.doneAt?.toISOString() ?? null,
+      ownerName: action.ownerFirst
+        ? `${action.ownerFirst} ${action.ownerLast ?? ""}`.trim()
+        : null,
+      overdue: action.doneAt === null && action.dueOn < iso,
+    })),
+    activity: activity.map((entry) => ({
+      kind: entry.kind,
+      body: entry.body,
+      at: entry.at.toISOString(),
+      author: entry.authorFirst
+        ? `${entry.authorFirst} ${entry.authorLast ?? ""}`.trim()
+        : null,
+    })),
   };
 }

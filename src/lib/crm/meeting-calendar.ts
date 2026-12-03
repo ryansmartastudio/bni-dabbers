@@ -144,3 +144,32 @@ export function lastThreeMonths(today = new Date()): { from: string; to: string 
   from.setUTCMonth(from.getUTCMonth() - 3);
   return { from: toIso(from), to: toIso(to) };
 }
+
+/**
+ * The last morning the chapter met, today included.
+ *
+ * What a hand-added visitor's date should start at: somebody typing one in is
+ * nearly always catching up on the meeting that has just happened, and
+ * today's date would be right only one morning in seven.
+ *
+ * Falls back to today for a chapter whose meeting day cannot be read, which
+ * is wrong but harmless -- the field is editable and visible.
+ */
+export function lastMeetingOnOrBefore(
+  meetingDay: string,
+  today = new Date(),
+): string {
+  const wanted = weekdayIndex(meetingDay);
+  // The chapter's today, not the server's: at half past midnight in summer
+  // the two are different days, and that would hand back last week.
+  const iso = today.toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+  if (wanted === null) return iso;
+
+  const date = atNoon(iso);
+  // At most a week back, so the loop ends whatever the day is.
+  for (let step = 0; step < 7; step += 1) {
+    if (date.getUTCDay() === wanted) return toIso(date);
+    date.setUTCDate(date.getUTCDate() - 1);
+  }
+  return iso;
+}
