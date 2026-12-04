@@ -62,7 +62,8 @@
     "test:follow-up": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up.ts",
     "test:follow-up-board": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up-board.ts",
     "db:migrate-0031": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0031.ts",
-    "test:reminder-actions": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-reminder-actions.ts"
+    "test:reminder-actions": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-reminder-actions.ts",
+    "test:action-assigned": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-action-assigned.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.37",

@@ -32,6 +32,7 @@ import {
   ownsOpenAction,
   rateVisitor,
 } from "@/lib/crm/follow-up";
+import { tellOwnerAboutAction } from "@/lib/crm/action-assigned";
 import { requireChapterMember } from "@/lib/member-access";
 
 /**
@@ -201,7 +202,7 @@ export async function addAction(input: {
   ownerMemberId: string | null;
   dueOn: string;
   dueTime?: string | null;
-}): Promise<ActionResult> {
+}): Promise<ActionResult<{ told: string | null }>> {
   const { member, may } = await allowed("act", input.visitorId);
   if (!may) {
     return { ok: false, error: "You can add follow-ups to the visitors that are yours." };
@@ -218,8 +219,22 @@ export async function addAction(input: {
   });
   if (!outcome.ok) return outcome;
 
+  // After the row, never instead of it: the follow-up exists whether or not
+  // the email leaves, and tellOwnerAboutAction does not throw. Somebody
+  // given a job by somebody else should not have to find out by opening the
+  // CRM, which is what happened before this.
+  const notice = await tellOwnerAboutAction({
+    chapterId: member.chapterId,
+    visitorId: input.visitorId,
+    ownerMemberId: input.ownerMemberId,
+    byMemberId: member.id,
+    action: input.action,
+    dueOn: input.dueOn,
+    dueTime: input.dueTime,
+  });
+
   revalidatePath("/crm/follow-up");
-  return { ok: true };
+  return { ok: true, data: { told: notice.sent ? notice.ownerFirstName : null } };
 }
 
 /**

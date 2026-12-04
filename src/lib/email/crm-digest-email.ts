@@ -36,7 +36,8 @@ export type DigestAction = {
   action: string;
   dueOn: string;
   dueTime: string | null;
-  overdue: boolean;
+  /** The day before, the day itself, or late. Said differently in each case. */
+  when: "tomorrow" | "today" | "late";
   doneUrl: string;
 };
 
@@ -75,7 +76,8 @@ export function buildCrmDigestEmail(input: {
   actions: DigestAction[];
 }) {
   const { visitors, actions } = input;
-  const overdue = actions.filter((action) => action.overdue).length;
+  const overdue = actions.filter((action) => action.when === "late").length;
+  const today = actions.filter((action) => action.when === "today").length;
 
   // The subject is the only part most people read, so it says the shape of
   // the morning rather than a generic title.
@@ -86,7 +88,16 @@ export function buildCrmDigestEmail(input: {
   if (actions.length > 0) {
     parts.push(`${actions.length} follow-${actions.length === 1 ? "up" : "ups"}`);
   }
-  const subject = `${input.settings.chapterName}: ${parts.join(" and ") || "nothing outstanding"}${overdue > 0 ? " — some overdue" : ""}`;
+  // Late beats due-today in the subject, and due-today beats silence: a
+  // subject that reads the same whether something is due this morning or
+  // next Tuesday is a subject nobody opens on the right day.
+  const edge =
+    overdue > 0
+      ? " — some overdue"
+      : today > 0
+        ? ` — ${today === 1 ? "one" : today} due today`
+        : "";
+  const subject = `${input.settings.chapterName}: ${parts.join(" and ") || "nothing outstanding"}${edge}`;
 
   const visitorRows = visitors
     .map((visitor) => {
@@ -107,9 +118,13 @@ export function buildCrmDigestEmail(input: {
 
   const actionRows = actions
     .map((action) => {
-      const when = action.overdue
-        ? `<span style="color:${EMAIL_BRAND.bniRed};font-weight:600;">Was due ${escapeHtml(niceDate(action.dueOn))}</span>`
-        : `Due ${escapeHtml(niceDate(action.dueOn))}${action.dueTime ? ` at ${escapeHtml(action.dueTime)}` : ""}`;
+      const at = action.dueTime ? ` at ${escapeHtml(action.dueTime)}` : "";
+      const when =
+        action.when === "late"
+          ? `<span style="color:${EMAIL_BRAND.bniRed};font-weight:600;">Was due ${escapeHtml(niceDate(action.dueOn))}</span>`
+          : action.when === "today"
+            ? `<span style="color:${EMAIL_BRAND.textPrimary};font-weight:600;">Due today${at}</span>`
+            : `Due ${escapeHtml(niceDate(action.dueOn))}${at}`;
       return `<tr><td style="padding:14px 0;border-bottom:1px solid ${EMAIL_BRAND.border};">
         <p style="margin:0 0 4px;font-size:16px;font-weight:600;">${escapeHtml(action.action)}</p>
         <p style="margin:0 0 10px;font-size:14px;color:${EMAIL_BRAND.textSecondary};">${escapeHtml(action.visitorName)} &middot; ${when}</p>
@@ -156,7 +171,13 @@ export function buildCrmDigestEmail(input: {
           ...actions.flatMap((action) => [
             "",
             `${action.action} — ${action.visitorName}`,
-            `  ${action.overdue ? "Was due" : "Due"} ${niceDate(action.dueOn)}${action.dueTime ? ` at ${action.dueTime}` : ""}`,
+            `  ${
+              action.when === "late"
+                ? `Was due ${niceDate(action.dueOn)}`
+                : action.when === "today"
+                  ? "Due today"
+                  : `Due ${niceDate(action.dueOn)}`
+            }${action.dueTime ? ` at ${action.dueTime}` : ""}`,
             `  Done: ${action.doneUrl}`,
           ]),
         ]
@@ -173,7 +194,9 @@ export function buildCrmDigestEmail(input: {
       preheader:
         overdue > 0
           ? `${overdue} overdue. Answer from here without signing in.`
-          : "Answer from here without signing in.",
+          : today > 0
+            ? `${today} due today. Answer from here without signing in.`
+            : "Answer from here without signing in.",
       bodyHtml,
     }),
     text,

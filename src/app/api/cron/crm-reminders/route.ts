@@ -61,6 +61,9 @@ export async function GET(request: Request) {
   const { send, held } = thin(due);
 
   if (dry) {
+    // Both halves. The dry run reported only the visitor nudges, which made
+    // it look like a quiet morning on a morning full of follow-ups.
+    const actions = await selectDueActions(now);
     return NextResponse.json({
       dryRun: true,
       at: now.toISOString(),
@@ -71,6 +74,13 @@ export async function GET(request: Request) {
         visitor: item.visitorName,
         attempt: `${item.attempt} of ${MAX_ATTEMPTS}`,
         why: item.reason,
+      })),
+      followUps: actions.map((item) => ({
+        to: item.memberEmail,
+        visitor: item.visitorName,
+        action: item.action,
+        due: item.dueOn,
+        why: item.when,
       })),
     });
   }
@@ -187,7 +197,7 @@ export async function GET(request: Request) {
           action: item.action,
           dueOn: item.dueOn,
           dueTime: item.dueTime,
-          overdue: item.overdue,
+          when: item.when,
           doneUrl: chapterCrmUrl(slug, `/r/${token}/done`),
         })),
       });

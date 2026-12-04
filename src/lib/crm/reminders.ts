@@ -409,16 +409,32 @@ export type DueAction = {
   action: string;
   dueOn: string;
   dueTime: string | null;
-  /** Already late, as opposed to due tomorrow. */
-  overdue: boolean;
+  /**
+   * Which of the three moments this nudge is. The day itself matters most --
+   * see the comment on selectDueActions -- so it is not enough to know only
+   * whether the thing is late.
+   */
+  when: "tomorrow" | "today" | "late";
 };
 
 /**
  * Open actions worth nudging somebody about this morning.
  *
- * Two moments only: the day before, so it can still be done on time, and
- * once it is late. Nudging every day in between is how a reminder becomes
- * something people filter.
+ * Three moments: the day before, so it can still be done on time; the day
+ * itself; and once it is late. Nudging every day in between is how a
+ * reminder becomes something people filter, so those are the only three.
+ *
+ * The day itself was missing, and it was the one that mattered. An action
+ * written after 08:00 -- which is most of them, since ratings are entered
+ * during or just after the meeting and the run is at 08:00 -- missed the
+ * day-before nudge, and the day-of was not a moment at all, so the first
+ * email about it said "was due". A visitor rated 1 is meant to be contacted
+ * within 24 hours; the system was quietest about exactly those.
+ *
+ * It is a backstop rather than a second nudge: the day-of stamp is the same
+ * as the day-before one, so somebody who was told yesterday is not told
+ * again this morning. They are only told today if they were not told
+ * yesterday.
  *
  * An action is not nudged twice for the same reason -- the reminder rows
  * record what has already gone out, which is the same guard the visitor
@@ -449,25 +465,25 @@ export async function selectDueActions(now = new Date()): Promise<DueAction[]> {
         isNull(crmFollowUpActions.doneAt),
         isNull(crmVisitors.archivedAt),
         eq(members.status, "active"),
-        // Due tomorrow, or already late.
-        sql`(${crmFollowUpActions.dueOn} = ${tomorrow} or ${crmFollowUpActions.dueOn} < ${today})`,
-        // Not already nudged for this reason.
+        // Due tomorrow, due today, or already late.
+        sql`${crmFollowUpActions.dueOn} <= ${tomorrow}`,
+        // Not already nudged for this reason. Tomorrow and today share a
+        // stamp on purpose, so yesterday's nudge stands in for today's.
         sql`not exists (
           select 1 from ${crmReminders} r
            where r.action_id = ${crmFollowUpActions.id}
              and r.sent_at is not null
              and (
-               (${crmFollowUpActions.dueOn} = ${tomorrow} and r.due_at::date = ${crmFollowUpActions.dueOn})
+               (${crmFollowUpActions.dueOn} >= ${today} and r.due_at::date = ${crmFollowUpActions.dueOn})
                or (${crmFollowUpActions.dueOn} < ${today} and r.due_at::date < ${crmFollowUpActions.dueOn})
              )
         )`,
       ),
     );
 
-  return rows.map((row) => ({
+  return rows.map((row): DueAction => ({
     ...row,
-    memberFirstName: row.memberFirstName,
-    overdue: row.dueOn < today,
+    when: row.dueOn < today ? "late" : row.dueOn === today ? "today" : "tomorrow",
   }));
 }
 
@@ -483,9 +499,10 @@ export async function recordActionReminder(due: DueAction, now = new Date()) {
       memberId: due.memberId,
       actionId: due.actionId,
       // Overdue nudges are stamped a day before the due date so the "not
-      // already nudged" test above can tell the two apart.
+      // already nudged" test above can tell them from the two on-time ones,
+      // which share a stamp and so stand in for each other.
       dueAt: new Date(
-        `${due.overdue ? shiftDay(due.dueOn, -1) : due.dueOn}T09:00:00Z`,
+        `${due.when === "late" ? shiftDay(due.dueOn, -1) : due.dueOn}T09:00:00Z`,
       ),
       tokenHash,
       tokenExpiresAt: expiresAt,

@@ -66,6 +66,17 @@ export function VisitorSheet({
     dueOn: string;
   } | null>(null);
 
+  /**
+   * Who was emailed about the last follow-up added here.
+   *
+   * Said out loud because the alternative is a chapter inventing its own
+   * protocol: without this, the person assigning a job cannot tell whether
+   * the owner has been told, so the careful ones text them as well and the
+   * rest assume somebody else has. Null when nobody needed telling -- most
+   * often because they gave the job to themselves.
+   */
+  const [told, setTold] = useState<string | null>(null);
+
   const [note, setNote] = useState("");
 
   /** The application message, once somebody has asked to see it. */
@@ -91,6 +102,7 @@ export function VisitorSheet({
 
   function chooseRating(value: 1 | 2 | 3) {
     setError(null);
+    setTold(null);
     startTransition(async () => {
       const outcome = await rate(visitor.id, value);
       if (!outcome.ok) {
@@ -226,7 +238,10 @@ export function VisitorSheet({
                     ownerMemberId: draft.ownerMemberId,
                     dueOn: draft.dueOn,
                   });
-                  if (outcome.ok) setDraft(null);
+                  if (outcome.ok) {
+                    setDraft(null);
+                    setTold(outcome.data.told);
+                  }
                   return outcome;
                 })
               }
@@ -238,16 +253,24 @@ export function VisitorSheet({
         </div>
       ) : null}
 
+      {told ? (
+        <p className="mt-3 rounded-xl border border-[#1F7A3E] bg-[#F1F8F3] px-4 py-3 text-sm font-semibold text-[#1F7A3E]">
+          {told} has been emailed about it, and will get it again in their
+          morning round-up as it falls due.
+        </p>
+      ) : null}
+
       {!draft && may("act") ? (
         <button
           type="button"
-          onClick={() =>
+          onClick={() => {
+            setTold(null);
             setDraft({
               action: "",
               ownerMemberId: meId,
               dueOn: inHours(48),
-            })
-          }
+            });
+          }}
           className="mt-3 min-h-[2.75rem] w-full rounded-xl border border-border bg-white px-4 text-sm font-semibold text-foreground"
         >
           Add a follow-up

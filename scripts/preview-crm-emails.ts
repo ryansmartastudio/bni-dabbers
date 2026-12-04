@@ -18,6 +18,7 @@ import { writeFileSync } from "node:fs";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../src/db";
 import { crmVisitors } from "../src/db/schema";
+import { buildActionAssignedEmail } from "../src/lib/email/crm-action-assigned-email";
 import { buildCrmDigestEmail } from "../src/lib/email/crm-digest-email";
 import { buildCrmWelcomeEmail } from "../src/lib/email/crm-welcome-email";
 import {
@@ -81,7 +82,7 @@ async function main() {
     actions: [{
       visitorName: "Pat Example", action: "Ring about the cost",
       dueOn: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
-      dueTime: "10:00", overdue: false,
+      dueTime: "10:00", when: "tomorrow",
       doneUrl: chapterCrmUrl(chapter.slug, `/r/${token}/done`),
     }],
   });
@@ -91,9 +92,37 @@ async function main() {
     actions: [{
       visitorName: "Pat Example", action: "Ring about the cost",
       dueOn: new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10),
-      dueTime: null, overdue: true,
+      dueTime: null, when: "late",
       doneUrl: chapterCrmUrl(chapter.slug, `/r/${token}/done`),
     }],
+  });
+
+  // The day of, which is the nudge that was missing: an action written after
+  // the 08:00 run missed the day-before one entirely, so the first email
+  // about it used to say "was due".
+  const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+  const dueToday = buildCrmDigestEmail({
+    settings, memberFirstName: "Harry",
+    visitors: [],
+    actions: [{
+      visitorName: "Pat Example", action: "Ring about the application",
+      dueOn: todayIso, dueTime: "10:00", when: "today",
+      doneUrl: chapterCrmUrl(chapter.slug, `/r/${token}/done`),
+    }],
+  });
+
+  // And the one that does not wait for the morning at all.
+  const assigned = buildActionAssignedEmail({
+    settings,
+    ownerFirstName: "Harry",
+    assignedBy: "Bex Mottershead",
+    visitorName: "Pat Example",
+    visitorCompany: "Example Joinery",
+    action: "Ring about the application",
+    dueOn: todayIso,
+    dueTime: "10:00",
+    today: todayIso,
+    visitorUrl: chapterCrmUrl(chapter.slug, "/follow-up?visitor=example"),
   });
 
   // Every other email a member or a visitor of this chapter can receive.
@@ -124,6 +153,8 @@ async function main() {
   writeFileSync(`${out}/welcome.html`, welcome.html);
   writeFileSync(`${out}/reminder-first.html`, first.html);
   writeFileSync(`${out}/reminder-last.html`, last.html);
+  writeFileSync(`${out}/reminder-due-today.html`, dueToday.html);
+  writeFileSync(`${out}/follow-up-assigned.html`, assigned.html);
   writeFileSync(`${out}/member-linked.html`, linked.html);
   writeFileSync(`${out}/member-linked-notice.html`, linkedNotice.html);
   writeFileSync(`${out}/member-invite.html`, invite.html);
@@ -133,6 +164,8 @@ async function main() {
   console.log(`chapter: ${chapter.name} (${chapter.slug})`);
   console.log(`from:    ${chapterFromEmail(settings.chapterName)}`);
   console.log(`welcome subject: ${welcome.subject}`);
+  console.log(`due-today subject: ${dueToday.subject}`);
+  console.log(`assigned subject:  ${assigned.subject}`);
   console.log(`addressed to: ${address}`);
   console.log(`pipeline: ${counts?.unclaimed ?? 0} unclaimed of ${counts?.total ?? 0}`);
 
@@ -154,6 +187,8 @@ async function main() {
   const bodies: Array<[string, string]> = [
     ["welcome", welcome.html + welcome.text],
     ["reminder", first.html + first.text],
+    ["reminder-due-today", dueToday.html + dueToday.text],
+    ["follow-up-assigned", assigned.html + assigned.text],
     ["member-linked", linked.html + linked.text],
     ["member-linked-notice", linkedNotice.html + linkedNotice.text],
     ["member-invite", invite.html + invite.text],

@@ -55,7 +55,7 @@ async function main() {
     visitors: [{ name: "Dave Mason", company: "Mason Plumbing", attempt: 1,
       maxAttempts: 4, yesUrl: "https://x/yes", noUrl: "https://x/no" }],
     actions: [{ visitorName: "Pat Example", action: "Ring about the cost",
-      dueOn: "2026-12-04", dueTime: "10:00", overdue: false, doneUrl: "https://x/done" }],
+      dueOn: "2026-12-04", dueTime: "10:00", when: "tomorrow", doneUrl: "https://x/done" }],
   });
   // The whole point of combining: one email, both halves.
   check("one email carries visitors and follow-ups",
@@ -75,8 +75,26 @@ async function main() {
   const late = buildCrmDigestEmail({
     settings, memberFirstName: "Charlotte", visitors: [],
     actions: [{ visitorName: "Pat Example", action: "Ring", dueOn: "2026-11-30",
-      dueTime: null, overdue: true, doneUrl: "https://x/done" }],
+      dueTime: null, when: "late", doneUrl: "https://x/done" }],
   });
+
+  // The day itself. "Due Thu 4 Dec" on Thursday morning is a sentence the
+  // reader has to work out, on the one morning it matters.
+  const nowish = buildCrmDigestEmail({
+    settings, memberFirstName: "Charlotte", visitors: [],
+    actions: [{ visitorName: "Pat Example", action: "Ring about the cost",
+      dueOn: "2026-12-04", dueTime: "10:00", when: "today",
+      doneUrl: "https://x/done" }],
+  });
+  check("one due today says today, not a date",
+    nowish.html.includes("Due today at 10:00") && !nowish.html.includes("Due Fri 4 Dec"),
+    "no due-today wording");
+  check("and the subject says so without crying overdue",
+    nowish.subject.includes("one due today") && !nowish.subject.includes("overdue"),
+    nowish.subject);
+  check("the plain text too", nowish.text.includes("Due today at 10:00"));
+  check("while a late one still says it was due",
+    late.html.includes("Was due") && !late.html.includes("Due today"));
   check("an overdue one says so in the subject", late.subject.includes("overdue"),
     late.subject);
   check("and in the preview line", late.html.includes("1 overdue"));
@@ -122,9 +140,18 @@ async function main() {
     await db.update(crmFollowUpActions).set({ doneAt: new Date() })
       .where(eq(crmFollowUpActions.id, done));
 
+    const dueToday = await mkAction(day(now, 0));
+
     const due = (await selectDueActions(now)).filter((d) => d.chapterId === made.chapterId);
     check("the one due tomorrow", due.some((d) => d.actionId === tomorrow));
-    check("and the one already late", due.some((d) => d.actionId === overdue && d.overdue));
+    // The hole this suite was written around: an action added after the
+    // 08:00 run, due that same day, was nudged for the first time the
+    // morning AFTER it was missed.
+    check("and the one due today",
+      due.some((d) => d.actionId === dueToday && d.when === "today"),
+      JSON.stringify(due.map((d) => [d.action, d.when])));
+    check("and the one already late",
+      due.some((d) => d.actionId === overdue && d.when === "late"));
     // Nudging every day in between is how a reminder becomes a filter rule.
     check("but not one due next week", !due.some((d) => d.actionId === nextWeek));
     check("nor one already ticked off", !due.some((d) => d.actionId === done));
@@ -139,7 +166,33 @@ async function main() {
     check("the same nudge does not go out twice",
       !again.some((d) => d.actionId === tomorrow));
     check("while the overdue one still would",
-      again.some((d) => d.actionId === overdue));
+      again.some((d) => d.actionId === overdue && d.when === "late"));
+
+    console.log("\nTold yesterday, not told again today");
+    // A nudge the day before stands in for the day-of one. Two emails on
+    // consecutive mornings about one job is how this becomes a filter rule,
+    // so the day-of nudge only fires for somebody who was not already told.
+    const yesterday = new Date(now.getTime() - 86_400_000);
+    // Due today, so from yesterday's run it was the day-before nudge and
+    // from this morning's it would be the day-of one.
+    const todayOnly = await mkAction(day(now, 0));
+    const seen = (await selectDueActions(yesterday)).find(
+      (d) => d.actionId === todayOnly,
+    );
+    check("it was due tomorrow yesterday", seen?.when === "tomorrow", String(seen?.when));
+    const stamped = await recordActionReminder(seen!, yesterday);
+    await markActionReminderSent(stamped.reminderId, yesterday);
+    const nowDue = (await selectDueActions(now)).filter(
+      (d) => d.chapterId === made.chapterId,
+    );
+    check("so the day-of nudge is not sent as well",
+      !nowDue.some((d) => d.actionId === todayOnly));
+    // But being told on time must not buy silence once it is late.
+    const afterwards = (await selectDueActions(
+      new Date(now.getTime() + 3 * 86_400_000),
+    )).filter((d) => d.chapterId === made.chapterId);
+    check("and it is still chased once it is late",
+      afterwards.some((d) => d.actionId === todayOnly && d.when === "late"));
 
     console.log("\nThe link in it");
     const resolved = await resolveReminderToken(token);
@@ -176,7 +229,7 @@ async function main() {
         yesUrl: "https://x/yes", noUrl: "https://x/no" }],
       actions: again.filter((d) => d.actionId === overdue).map((d) => ({
         visitorName: d.visitorName, action: d.action, dueOn: d.dueOn,
-        dueTime: d.dueTime, overdue: d.overdue, doneUrl: "https://x/done",
+        dueTime: d.dueTime, when: d.when, doneUrl: "https://x/done",
       })),
     });
     check("a member who is both gets one email covering both",
