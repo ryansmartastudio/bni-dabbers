@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { setFollowUpRoles } from "@/actions/follow-up";
+import { FollowUpNav } from "@/components/crm/follow-up-nav";
 import {
   FOLLOW_UP_ROLES,
   ROLE_LABELS,
@@ -45,15 +46,21 @@ export function RolesView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl px-4 pb-16 pt-5 sm:px-6">
+        <h1 className="mb-3 text-xl font-bold text-foreground">
+          Visitor follow-up
+        </h1>
+
+        <FollowUpNav current="settings" can={can} />
+
         <div className="flex items-baseline justify-between gap-3">
-          <h1 className="text-xl font-bold text-foreground">
+          <h2 className="text-lg font-bold text-foreground">
             Who runs the follow-up
-          </h1>
+          </h2>
           <Link
-            href="/crm/follow-up"
+            href="/crm/follow-up/settings"
             className="shrink-0 text-sm font-semibold text-bni"
           >
-            The list
+            Settings
           </Link>
         </div>
 

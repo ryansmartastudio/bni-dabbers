@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BoardView } from "@/components/crm/board-view";
 import { boardCards, conversionCounts } from "@/lib/crm/conversion-board";
+import { duplicatesIn } from "@/lib/crm/duplicates";
 import { capabilitiesOf, rolesFrom } from "@/lib/crm/follow-up-roles";
 import { requireChapterMember } from "@/lib/member-access";
 import { getChapterSettingsFor } from "@/lib/settings";
@@ -22,10 +23,11 @@ export const metadata: Metadata = {
 export default async function BoardPage() {
   const { member, role, platformAdmin } = await requireChapterMember();
 
-  const [cards, counts, settings] = await Promise.all([
+  const [cards, counts, settings, duplicates] = await Promise.all([
     boardCards(member.chapterId),
     conversionCounts(member.chapterId),
     getChapterSettingsFor(member.chapterId),
+    duplicatesIn(member.chapterId),
   ]);
 
   return (
@@ -33,6 +35,7 @@ export default async function BoardPage() {
       cards={cards}
       counts={counts}
       chapterName={settings.chapterName}
+      duplicates={duplicates.length}
       can={capabilitiesOf({
         roles: rolesFrom(member.followUpRoles),
         isAdmin: role === "admin" || platformAdmin,

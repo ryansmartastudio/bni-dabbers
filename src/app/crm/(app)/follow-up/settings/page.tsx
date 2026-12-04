@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FollowUpSettingsView } from "@/components/crm/follow-up-settings-view";
 import { capabilitiesOf, rolesFrom } from "@/lib/crm/follow-up-roles";
+import { duplicatesIn } from "@/lib/crm/duplicates";
 import { meetingYear } from "@/lib/crm/meeting-calendar";
 import { requireChapterMember } from "@/lib/member-access";
 import { getChapterSettingsFor } from "@/lib/settings";
@@ -20,7 +21,10 @@ export const metadata: Metadata = {
  */
 export default async function FollowUpSettingsPage() {
   const { member, role, platformAdmin } = await requireChapterMember();
-  const settings = await getChapterSettingsFor(member.chapterId);
+  const [settings, duplicates] = await Promise.all([
+    getChapterSettingsFor(member.chapterId),
+    duplicatesIn(member.chapterId),
+  ]);
 
   const year = new Date().getFullYear();
 
@@ -29,6 +33,7 @@ export default async function FollowUpSettingsPage() {
       applicationUrl={settings.applicationUrl ?? ""}
       messageSignOff={settings.messageSignOff ?? ""}
       meetingDay={settings.meetingDay}
+      duplicates={duplicates.length}
       year={year}
       meetings={meetingYear({
         meetingDay: settings.meetingDay,

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { mergeDuplicates } from "@/actions/follow-up";
+import { FollowUpNav } from "@/components/crm/follow-up-nav";
 import type { DuplicateGroup } from "@/lib/crm/duplicates";
 import type { FollowUpCapability } from "@/lib/crm/follow-up-roles";
 
@@ -31,19 +32,17 @@ export function DuplicatesView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-3xl px-4 pb-16 pt-5 sm:px-6">
-        <div className="flex items-baseline justify-between gap-3">
-          <h1 className="text-xl font-bold text-foreground">
-            Possible duplicates
-          </h1>
-          <Link
-            href="/crm/follow-up"
-            className="shrink-0 text-sm font-semibold text-bni"
-          >
-            The list
-          </Link>
-        </div>
+        <h1 className="mb-3 text-xl font-bold text-foreground">
+          Visitor follow-up
+        </h1>
 
-        <p className="mt-0.5 text-sm text-muted">
+        <FollowUpNav
+          current="duplicates"
+          can={can}
+          duplicates={groups.length}
+        />
+
+        <p className="text-sm text-muted">
           {groups.length === 0
             ? "Nothing looks doubled up."
             : `${groups.length} ${groups.length === 1 ? "set" : "sets"} of records that might be the same person. Nothing is merged until you say so.`}

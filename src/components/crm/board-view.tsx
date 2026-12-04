@@ -7,6 +7,7 @@ import {
   cardNotProceeding,
   moveCard,
 } from "@/actions/follow-up";
+import { FollowUpNav } from "@/components/crm/follow-up-nav";
 import { Sheet } from "@/components/crm/sheet";
 import {
   BOARD_STAGES,
@@ -39,11 +40,13 @@ export function BoardView({
   counts,
   can,
   chapterName,
+  duplicates,
 }: {
   cards: BoardCard[];
   counts: ConversionCounts;
   can: FollowUpCapability[];
   chapterName: string;
+  duplicates: number;
 }) {
   const mayMove = can.includes("move");
   const [pending, startTransition] = useTransition();
@@ -64,19 +67,13 @@ export function BoardView({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mx-auto w-full max-w-6xl px-4 pt-5 sm:px-6">
-        <div className="flex items-baseline justify-between gap-3">
-          <h1 className="text-xl font-bold text-foreground">
-            Conversion board
-          </h1>
-          <Link
-            href="/crm/follow-up"
-            className="shrink-0 text-sm font-semibold text-bni"
-          >
-            The list
-          </Link>
-        </div>
+        <h1 className="mb-3 text-xl font-bold text-foreground">
+          Visitor follow-up
+        </h1>
 
-        <p className="mt-0.5 text-sm text-muted">
+        <FollowUpNav current="board" can={can} duplicates={duplicates} />
+
+        <p className="text-sm text-muted">
           {cards.length === 0
             ? `Nobody is on ${chapterName}'s board yet.`
             : chasing === 0

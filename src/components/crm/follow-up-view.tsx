@@ -15,6 +15,7 @@ import type { FollowUpVisitor } from "@/lib/crm/follow-up-list";
 import type { HeadlineStats, WorkQueues } from "@/lib/crm/follow-up-stats";
 import { conversionLine } from "@/lib/crm/follow-up-stats";
 import { AddVisitorSheet } from "@/components/crm/add-visitor-sheet";
+import { FollowUpNav } from "@/components/crm/follow-up-nav";
 import { UploadSheet } from "@/components/crm/upload-sheet";
 import { VisitorSheet, type SheetMember } from "@/components/crm/visitor-sheet";
 
@@ -109,48 +110,59 @@ export function FollowUpView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 pb-16 pt-5 sm:px-6">
-        <header className="mb-4">
-          <div className="flex items-baseline justify-between gap-3">
-            <h1 className="text-xl font-bold text-foreground">
-              Visitor follow-up
-            </h1>
-            {/* The board is the other half of this screen, not a setting
-                buried in a menu: the list is who needs rating, the board is
-                who is being converted. */}
-            <div className="flex shrink-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-              {counts.duplicates > 0 ? (
-                <Link
-                  href="/crm/follow-up/duplicates"
-                  className="text-sm font-semibold text-bni"
-                >
-                  Duplicates
-                </Link>
-              ) : null}
-              <Link
-                href="/crm/follow-up/board"
-                className="text-sm font-semibold text-bni"
-              >
-                The board
-              </Link>
-              {may("edit_settings") ? (
-                <Link
-                  href="/crm/follow-up/settings"
-                  className="text-sm font-semibold text-muted"
-                >
-                  Settings
-                </Link>
-              ) : null}
-            </div>
-          </div>
-          {/* Hidden on phones: somebody who opens this at 08:20 knows what it
-              is, and the two buttons below are what they came for. */}
-          <p className="mt-0.5 hidden text-sm text-muted sm:block">
-            Everyone who has visited {chapterName}, what was said, and who is
-            chasing them.
-          </p>
-        </header>
+        <h1 className="mb-3 text-xl font-bold text-foreground">
+          Visitor follow-up
+        </h1>
 
-        {may("upload") || may("add_visitor") ? (
+        <FollowUpNav current="list" can={can} duplicates={counts.duplicates} />
+
+        {/* Hidden on phones: somebody who opens this at 08:20 knows what it
+            is, and the two buttons below are what they came for. */}
+        <p className="mb-4 hidden text-sm text-muted sm:block">
+          Everyone who has visited {chapterName}, what was said, and who is
+          chasing them.
+        </p>
+
+        {/* Nothing at all is its own screen, not a stack of zeroes and nine
+            empty tabs. Dabbers lands here on day one, and "0 to rate" with
+            nine filters reads like something is broken rather than like
+            nothing has happened yet. */}
+        {counts.all === 0 ? (
+          <div className="rounded-2xl border border-border bg-white p-6 text-center">
+            <p className="text-base font-bold text-foreground">
+              No visitors yet
+            </p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-muted">
+              {may("upload")
+                ? "Upload this week's Chapter Visitor Report from BNI Connect and everybody on it appears here, ready to rate."
+                : "Once the weekly visitor report goes in, everybody who has visited appears here."}
+            </p>
+            {may("upload") || may("add_visitor") ? (
+              <div className="mx-auto mt-4 flex max-w-sm flex-col gap-2 sm:flex-row">
+                {may("upload") ? (
+                  <Link
+                    href={sheetHref("open", "upload")}
+                    scroll={false}
+                    className="flex min-h-[3rem] flex-1 items-center justify-center rounded-xl bg-bni px-4 text-sm font-bold text-white"
+                  >
+                    Upload report
+                  </Link>
+                ) : null}
+                {may("add_visitor") ? (
+                  <Link
+                    href={sheetHref("open", "add")}
+                    scroll={false}
+                    className="flex min-h-[3rem] flex-1 items-center justify-center rounded-xl border border-border px-4 text-sm font-bold text-foreground"
+                  >
+                    Add one by hand
+                  </Link>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {counts.all > 0 && (may("upload") || may("add_visitor")) ? (
           <div
             className={`mb-5 grid gap-2 ${
               may("upload") && may("add_visitor")
@@ -179,58 +191,62 @@ export function FollowUpView({
           </div>
         ) : null}
 
-        <Stats stats={stats} />
+        {counts.all > 0 ? (
+          <>
+            <Stats stats={stats} />
 
-        {/* Sticky, because the tabs ARE the navigation: scrolling a list of
+            {/* Sticky, because the tabs ARE the navigation: scrolling a list of
             eighty and losing the way back to "to rate" is the whole failure
             this screen can have. */}
-        <div className="sticky top-0 z-20 -mx-4 mb-3 bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
-          <div className="flex gap-1.5 overflow-x-auto pb-1">
-            {FOLLOW_UP_FILTERS.map((key) => {
-              const active = key === filter;
-              const count = counts[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={pending}
-                  onClick={() => show(key)}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex min-h-[2.5rem] shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition ${
-                    active
-                      ? "bg-bni text-white"
-                      : "border border-border bg-white text-foreground"
-                  }`}
-                >
-                  {FILTER_LABELS[key]}
-                  <span
-                    className={`rounded-full px-1.5 text-xs font-bold ${
-                      active
-                        ? "bg-white/20"
-                        : key === "overdue" && count > 0
-                          ? "bg-[#FDECEE] text-[#A51A26]"
-                          : "bg-surface-muted text-ink-muted"
-                    }`}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+            <div className="sticky top-0 z-20 -mx-4 mb-3 bg-background/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6">
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {FOLLOW_UP_FILTERS.map((key) => {
+                  const active = key === filter;
+                  const count = counts[key];
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      disabled={pending}
+                      onClick={() => show(key)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex min-h-[2.5rem] shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold transition ${
+                        active
+                          ? "bg-bni text-white"
+                          : "border border-border bg-white text-foreground"
+                      }`}
+                    >
+                      {FILTER_LABELS[key]}
+                      <span
+                        className={`rounded-full px-1.5 text-xs font-bold ${
+                          active
+                            ? "bg-white/20"
+                            : key === "overdue" && count > 0
+                              ? "bg-[#FDECEE] text-[#A51A26]"
+                              : "bg-surface-muted text-ink-muted"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-        {rows.length === 0 ? (
-          <Empty filter={filter} />
-        ) : (
-          <ul className="space-y-2">
-            {rows.map((row) => (
-              <li key={row.id}>
-                <VisitorRow row={row} href={sheetHref("visitor", row.id)} />
-              </li>
-            ))}
-          </ul>
-        )}
+            {rows.length === 0 ? (
+              <Empty filter={filter} />
+            ) : (
+              <ul className="space-y-2">
+                {rows.map((row) => (
+                  <li key={row.id}>
+                    <VisitorRow row={row} href={sheetHref("visitor", row.id)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : null}
       </div>
 
       {sheet === "upload" ? <UploadSheet onClose={closeSheet} /> : null}
