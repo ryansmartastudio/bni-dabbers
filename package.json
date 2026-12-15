@@ -52,6 +52,7 @@
     "db:migrate-0028": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0028.ts",
     "db:migrate-0029": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0029.ts",
     "test:category-round": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-category-round.ts",
+    "report:access": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/report-portal-access.ts",
     "preview:emails": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/preview-crm-emails.ts",
     "test:visitor-report": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-visitor-report.ts",
     "db:migrate-0030": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0030.ts",
@@ -63,7 +64,8 @@
     "test:follow-up-board": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-follow-up-board.ts",
     "db:migrate-0031": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/run-migration-0031.ts",
     "test:reminder-actions": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-reminder-actions.ts",
-    "test:action-assigned": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-action-assigned.ts"
+    "test:action-assigned": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-action-assigned.ts",
+    "test:member-access": "node --env-file=.env.local node_modules/tsx/dist/cli.mjs scripts/test-member-access-report.ts"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.37",

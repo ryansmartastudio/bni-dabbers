@@ -43,6 +43,12 @@ export default async function PlatformLayout({
           <Link href="/platform" className="text-sm font-bold text-foreground">
             Chapters
           </Link>
+          <Link
+            href="/platform/access"
+            className="text-sm font-semibold text-foreground underline-offset-2 hover:underline"
+          >
+            Who has used the CRM
+          </Link>
           <span className="text-xs text-muted">Signed in as {admin.email}</span>
           <Link
             href="/platform/new"

@@ -64,6 +64,12 @@ const RESERVED_LABELS = new Set([
   "clerk",
   "clkmail",
   "admin",
+  // Not a routing conflict, whatever it looks like: this list is hostname
+  // labels, and the admin area's /platform/access is a path on the admin
+  // host, which no chapter slug can reach. Held back because a label naming
+  // a function rather than a chapter reads as infrastructure, and
+  // access.<domain> is the sort of name worth keeping spare.
+  "access",
   "api",
   "app",
   "assets",
