@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { sendWelcomeTo, setAdmin } from "@/actions/crm";
+import { addMember, sendWelcomeTo, setAdmin } from "@/actions/crm";
 import type { WelcomeRecipient, WelcomeSendResult } from "@/lib/crm/welcome";
 
 function when(iso: string): string {
@@ -19,6 +19,11 @@ function when(iso: string): string {
  * it is deliberately slow to press: you pick people, the button counts them
  * back at you, and then it asks once more. Nobody should be able to email
  * thirty-six people by clicking the wrong thing.
+ *
+ * Adding somebody opens by itself when the chapter is empty, because that is
+ * a new chapter's first screen and every other control here needs a member to
+ * act on. It stays open after each one: a chapter being set up is adding a
+ * list of people, not one.
  */
 export function MemberAccessView({
   recipients,
@@ -30,6 +35,12 @@ export function MemberAccessView({
     [recipients],
   );
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  // Open from the start for a chapter with nobody in it -- there is nothing
+  // else to do on the page, so hiding it behind a button is a dead end.
+  const [adding, setAdding] = useState(recipients.length === 0);
+  const [fresh, setFresh] = useState(blankPerson);
+  const [freshAdmin, setFreshAdmin] = useState(false);
+  const [added, setAdded] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<WelcomeSendResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +68,31 @@ export function MemberAccessView({
   function clear() {
     setChosen(new Set());
     setConfirming(false);
+  }
+
+  function setFreshField(key: keyof typeof fresh, value: string) {
+    setFresh((previous) => ({ ...previous, [key]: value }));
+    setError(null);
+  }
+
+  function addSomebody() {
+    setError(null);
+    setAdded(null);
+    startTransition(async () => {
+      const outcome = await addMember({ ...fresh, makeAdmin: freshAdmin });
+      if (!outcome.ok) {
+        setError(outcome.error);
+        return;
+      }
+      setAdded(
+        outcome.data.admin
+          ? `${outcome.data.name} is in, and runs the chapter.`
+          : `${outcome.data.name} is in.`,
+      );
+      // Cleared rather than closed: the next one is usually right behind.
+      setFresh(blankPerson);
+      setFreshAdmin(false);
+    });
   }
 
   function toggleAdmin(id: string, next: boolean) {
@@ -101,6 +137,122 @@ export function MemberAccessView({
           <Figure value={emailed} label="have been emailed" />
           <Figure value={admins} label="chapter admins" />
         </div>
+
+        <section className="mt-4 rounded-2xl border border-border bg-white p-4">
+          {adding ? (
+            <>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-foreground">
+                    Add somebody to the chapter
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted">
+                    Admin can be set now, before they have an account — it
+                    takes effect the first time they sign in. Nothing is
+                    emailed until you send the welcome below.
+                  </p>
+                </div>
+                {recipients.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setAdding(false)}
+                    className="shrink-0 text-xs font-semibold text-muted hover:text-foreground"
+                  >
+                    Close
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                <input
+                  value={fresh.firstName}
+                  onChange={(event) => setFreshField("firstName", event.target.value)}
+                  placeholder="First name"
+                  aria-label="First name"
+                  className={inputClass}
+                />
+                <input
+                  value={fresh.lastName}
+                  onChange={(event) => setFreshField("lastName", event.target.value)}
+                  placeholder="Last name"
+                  aria-label="Last name"
+                  className={inputClass}
+                />
+                <input
+                  value={fresh.email}
+                  onChange={(event) => setFreshField("email", event.target.value)}
+                  placeholder="Email address"
+                  aria-label="Email address"
+                  type="email"
+                  autoComplete="off"
+                  className={inputClass}
+                />
+                <input
+                  value={fresh.bniSeat}
+                  onChange={(event) => setFreshField("bniSeat", event.target.value)}
+                  placeholder="Seat, e.g. Accountant"
+                  aria-label="Seat"
+                  className={inputClass}
+                />
+                <input
+                  value={fresh.company}
+                  onChange={(event) => setFreshField("company", event.target.value)}
+                  placeholder="Company"
+                  aria-label="Company"
+                  className={`${inputClass} sm:col-span-2`}
+                />
+              </div>
+
+              {/* The email is how a sign-in is matched to this row, which is
+                  why it is the one field besides a first name that cannot be
+                  left out. */}
+              <label className="mt-3 flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={freshAdmin}
+                  onChange={(event) => setFreshAdmin(event.target.checked)}
+                  className="mt-0.5 size-4 shrink-0"
+                />
+                <span>
+                  <span className="block text-sm font-bold text-foreground">
+                    Make them a chapter admin
+                  </span>
+                  <span className="block text-xs text-muted">
+                    They get the reports and this page, for this chapter only.
+                  </span>
+                </span>
+              </label>
+
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={
+                    pending ||
+                    fresh.firstName.trim() === "" ||
+                    !fresh.email.includes("@")
+                  }
+                  onClick={addSomebody}
+                  className="rounded-xl bg-bni px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+                >
+                  {pending ? "Adding" : freshAdmin ? "Add as an admin" : "Add them"}
+                </button>
+                {added ? (
+                  <span className="text-xs font-semibold text-foreground">
+                    {added}
+                  </span>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              className="text-sm font-bold text-foreground underline underline-offset-2"
+            >
+              Add somebody to the chapter
+            </button>
+          )}
+        </section>
 
         {result ? (
           <section className="mt-4 rounded-2xl border border-border bg-surface-muted p-4">
@@ -213,6 +365,13 @@ export function MemberAccessView({
           </div>
         ) : null}
 
+        {recipients.length === 0 ? (
+          <p className="mt-4 rounded-2xl border border-border bg-surface-muted p-4 text-sm text-muted">
+            Nobody is in this chapter yet. Add whoever is going to run it
+            above, tick the admin box, and they can take it from there.
+          </p>
+        ) : null}
+
         <ul className="mt-4 space-y-1.5">
           {recipients.map((person) => {
             const picked = chosen.has(person.id);
@@ -287,6 +446,17 @@ export function MemberAccessView({
     </div>
   );
 }
+
+const blankPerson = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  company: "",
+  bniSeat: "",
+};
+
+const inputClass =
+  "w-full rounded-xl border border-border bg-white px-3 py-2 text-sm text-foreground outline-none transition focus:border-bni focus:ring-2 focus:ring-bni/20";
 
 function Figure({ value, label }: { value: number; label: string }) {
   return (

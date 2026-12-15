@@ -14,6 +14,7 @@ import { db } from "../src/db";
 import { chapters, members } from "../src/db/schema";
 import { setChapterAdmin } from "../src/lib/crm/chapter-admins";
 import { listWelcomeRecipients } from "../src/lib/crm/welcome";
+import { addChapterMember } from "../src/lib/platform/chapter-members";
 
 /** Stands in for the Clerk write, and remembers what it was asked to do. */
 const clerkWrites: Array<{ user: string; role: string }> = [];
@@ -147,6 +148,57 @@ async function main() {
     });
     check("the member row was still set", rowAfterFailure?.isChapterAdmin === true);
     await setAdmin(chapterId, ben.id, false, "user_someone_else");
+
+    console.log("\nThe first person into an empty chapter");
+    // What a new chapter's member page actually opens on, and the reason it
+    // can add somebody at all: with nobody in it, every other control there
+    // has nothing to act on.
+    const [fresh] = await db.insert(chapters)
+      .values({ name: "Throwaway Empty", slug: `${slug}-empty` }).returning();
+    try {
+      check("an empty chapter lists nobody",
+        (await listWelcomeRecipients(fresh!.id)).length === 0);
+
+      const joined = await addChapterMember(fresh!.id, {
+        firstName: "Nadia", lastName: "Fresh", email: `${slug}-nadia@example.test`,
+        company: "Fresh Ltd", bniSeat: "Signwriter", phone: "",
+        powerTeam: null, status: "active",
+      });
+      check("somebody can be put in", joined.ok, joined.ok ? "" : joined.error);
+      if (!joined.ok) throw new Error(joined.error);
+
+      // The two halves of what the page does in one press.
+      const wrote = clerkWrites.length;
+      const promoted = await setAdmin(fresh!.id, joined.id, true, "user_whoever");
+      check("and named an admin in the same breath", promoted.ok,
+        promoted.ok ? "" : promoted.error);
+      // No account yet, so there is nothing for Clerk to hold: the row is
+      // the record, and it is applied when they first sign in.
+      check("with nothing sent to Clerk, having no account yet",
+        clerkWrites.length === wrote);
+      check("and the page reports it as the work being done",
+        promoted.ok && promoted.data.applied === false);
+
+      const listed = await listWelcomeRecipients(fresh!.id);
+      check("they are the only one on the page", listed.length === 1);
+      check("shown as an admin", listed[0]?.isAdmin === true);
+      check("and not as somebody who has been told yet",
+        listed[0]?.signedIn === false && listed[0]?.emailedAt === null);
+
+      // The email is what a sign-in is matched against, so two rows sharing
+      // one would hand whoever signs in whichever row came back first.
+      const twice = await addChapterMember(fresh!.id, {
+        firstName: "Nadia", lastName: "Again", email: `${slug}-NADIA@example.test`,
+        company: "", bniSeat: "", phone: "", powerTeam: null, status: "active",
+      });
+      check("the same address cannot go in twice", !twice.ok,
+        twice.ok ? "it was allowed" : "");
+
+      check("nobody landed in the other chapter",
+        (await listWelcomeRecipients(chapterId)).every((r) => r.name !== "Nadia Fresh"));
+    } finally {
+      await db.delete(chapters).where(eq(chapters.id, fresh!.id));
+    }
 
     console.log("\nIt cannot reach another chapter");
     const [other] = await db.insert(chapters)

@@ -26,6 +26,7 @@ import {
   type ImportPlan,
 } from "@/lib/crm/import";
 import { setChapterAdmin } from "@/lib/crm/chapter-admins";
+import { addChapterMember } from "@/lib/platform/chapter-members";
 import {
   sendWelcomeEmails,
   type WelcomeSendResult,
@@ -188,6 +189,80 @@ export async function setAdmin(
 
     revalidatePath("/crm/members");
     return { ok: true, data: result.data };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/**
+ * Putting somebody into the chapter, optionally as an admin.
+ *
+ * A new chapter starts with nobody in it, and until this existed its own
+ * member page was four zeroes and an empty list: everything there acts on
+ * members, so with no members there was nothing to act on and no way from
+ * that page to change it. Somebody had to be added in the platform area
+ * first, which only two people in the country can reach.
+ *
+ * The chapter it goes into is the one the signed-in admin is on, never an
+ * argument -- a chapter id in a request body would be a request to write
+ * into somebody else's chapter.
+ *
+ * Admin is set in the same step on purpose. The first person added to a new
+ * chapter is whoever is going to run it, and they have no account yet, so
+ * the row is the only place to record it; setChapterAdmin writes the row now
+ * and Clerk picks it up the first time they sign in.
+ */
+export async function addMember(input: {
+  firstName: string;
+  lastName: string;
+  email: string;
+  company: string;
+  bniSeat: string;
+  makeAdmin: boolean;
+}): Promise<Result<{ name: string; admin: boolean }>> {
+  try {
+    const { member, userId } = await requireChapterAdmin();
+
+    const added = await addChapterMember(member.chapterId, {
+      firstName: input.firstName,
+      lastName: input.lastName,
+      email: input.email,
+      company: input.company,
+      bniSeat: input.bniSeat,
+      // Not asked for here. This screen exists to get somebody in and signed
+      // in; the rest of their record is editable afterwards.
+      phone: "",
+      powerTeam: null,
+      status: "active",
+    });
+    if (!added.ok) return added;
+
+    let admin = false;
+    if (input.makeAdmin) {
+      const promoted = await setChapterAdmin(
+        member.chapterId,
+        added.id,
+        true,
+        userId,
+      );
+      // They are in the chapter either way. Saying the second half did not
+      // take beats implying the whole thing failed and having somebody add
+      // them again.
+      if (!promoted.ok) {
+        revalidatePath("/crm/members");
+        return promoted;
+      }
+      admin = true;
+    }
+
+    revalidatePath("/crm/members");
+    return {
+      ok: true,
+      data: {
+        name: `${input.firstName.trim()} ${input.lastName.trim()}`.trim(),
+        admin,
+      },
+    };
   } catch (error) {
     return fail(error);
   }
