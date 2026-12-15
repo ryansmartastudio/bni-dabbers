@@ -201,6 +201,18 @@ export function EditChapterForm({ chapter }: { chapter: ChapterForEdit }) {
           their CRM
         </a>{" "}
         ·{" "}
+        {/* The step after adding somebody below, and it lives on a different
+            host from this page -- so it is a link rather than an instruction
+            to go and find it. */}
+        <a
+          href={`https://${chapter.crmHost}/members`}
+          target="_blank"
+          rel="noreferrer"
+          className="underline underline-offset-2"
+        >
+          invite them
+        </a>{" "}
+        ·{" "}
         <a
           href={`https://${chapter.workshopHost}`}
           target="_blank"

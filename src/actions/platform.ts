@@ -2,11 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/platform-admin";
-import {
-  createChapter,
-  type CreateResult,
-  type NewChapter,
-} from "@/lib/platform/create-chapter";
+import { createChapter, type CreateResult } from "@/lib/platform/create-chapter";
 import { MAX_SEATS_PER_TEAM, isTeamId, type TeamId } from "@/lib/workshop/config";
 import { readMemberCsv } from "@/lib/platform/member-csv";
 import { fractionProblem } from "@/lib/platform/rates";
@@ -57,8 +53,10 @@ export type ChapterFormValues = {
   referralsReceivedPerMember: string;
   /** Each team's seat names, in order. Teams may have different counts. */
   seats: Record<string, string[]>;
-  /** Pasted or uploaded CSV of members. */
+  /** Pasted or uploaded CSV of members. Empty is a normal answer. */
   membersCsv: string;
+  /** False creates the CRM and leaves the workshop for another day. */
+  workshopEnabled: boolean;
 };
 
 /**
@@ -136,6 +134,7 @@ export async function createChapterAction(
     referralsReceivedPerMember: values.referralsReceivedPerMember.trim() || null,
     seats: seats.length > 0 ? seats : undefined,
     members: parsedMembers.rows,
+    workshopEnabled: values.workshopEnabled,
   });
 
   if (result.ok) revalidatePath("/platform");

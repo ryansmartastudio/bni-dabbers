@@ -236,7 +236,7 @@ async function main() {
   try {
     check("it was created", created.ok);
     check("it reports how many members went in", created.members === 2);
-    check("and hands back a workshop secret once", created.secret.length >= 16);
+    check("and hands back a workshop secret once", (created.secret?.length ?? 0) >= 16);
 
     const settings = await getChapterSettingsFor(created.chapterId);
     check("its settings are its own", settings.chapterName === "Throwaway Platform Test");
@@ -817,7 +817,68 @@ async function main() {
       (await isValidAdminSecretFor(created.chapterId, rotated!)) === true);
     // The point of rotating: the old one must stop immediately.
     check("and the old one no longer does",
-      (await isValidAdminSecretFor(created.chapterId, created.secret)) === false);
+      (await isValidAdminSecretFor(created.chapterId, created.secret!)) === false);
+
+    console.log("\nA chapter that is only a CRM");
+    // What launching one actually looks like: an address and a pipeline, and
+    // the list of members arriving some other day.
+    const bareSlug = `throwaway-crm-only-${Date.now()}`;
+    const bare = await createChapter({
+      name: "Throwaway CRM Only",
+      slug: bareSlug,
+      venueName: "",
+      venueAddress: "",
+      meetingDay: "",
+      meetingStart: "",
+      meetingEnd: "",
+      workshopEnabled: false,
+    });
+    check("it is created with nothing but a name and an address", bare.ok,
+      bare.ok ? "" : bare.error);
+    if (bare.ok) {
+      try {
+        check("with nobody in it", bare.members === 0);
+        check("and no workshop secret to copy down", bare.secret === null);
+        // The important half: no secret must mean no entry, not entry with
+        // the environment's key, which only the site's own chapter may use.
+        check("so nothing opens its workshop admin",
+          (await isValidAdminSecretFor(bare.chapterId, "a".repeat(24))) === false);
+
+        // getChapterTeams falls back to the shipped TEAMS for a chapter with
+        // no seats of its own, so a chapter created without them would quietly
+        // show Dabbers' twenty on its pipeline map. It gets its own rows.
+        const [{ n: bareSeats } = { n: -1 }] = (await db
+          .select({ n: sql<number>`count(*)::int` })
+          .from(chapterSeats)
+          .where(eq(chapterSeats.chapterId, bare.chapterId))) as { n: number }[];
+        check("it still has seats of its own to file trades under", bareSeats > 0,
+          String(bareSeats));
+
+        // The CRM signs its emails with these, so they cannot be skipped.
+        const bareSettings = await getChapterSettingsFor(bare.chapterId);
+        check("its settings carry its own name",
+          bareSettings.chapterName === "Throwaway CRM Only", bareSettings.chapterName);
+
+        // Nobody is locked out of the workshop forever: it is a later
+        // decision, not a permanent one.
+        const later = await rotateWorkshopSecret(bare.chapterId);
+        check("and the workshop can be switched on afterwards",
+          Boolean(later) && (await isValidAdminSecretFor(bare.chapterId, later!)) === true);
+
+        // The reason the form stops asking for a list: it can be done here.
+        const joined = await addChapterMember(bare.chapterId, {
+          firstName: "Nina", lastName: "Patel", email: "nina@example.co.uk",
+          company: "Patel Signs", bniSeat: "Signwriter", phone: "", status: "active",
+          powerTeam: null,
+        });
+        check("and members can be added to it afterwards", joined.ok,
+          joined.ok ? "" : joined.error);
+        check("who land in that chapter and no other",
+          (await listChapterMembers(bare.chapterId)).length === 1);
+      } finally {
+        await db.delete(chapters).where(eq(chapters.id, bare.chapterId));
+      }
+    }
 
     console.log("\nA second one with the same slug");
     const again = await createChapter({

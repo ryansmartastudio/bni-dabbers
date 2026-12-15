@@ -27,6 +27,13 @@ import { MAX_SEATS_PER_TEAM, type Team } from "@/lib/workshop/config";
  * The two addresses are shown as they are typed, because the slug is the one
  * decision that is awkward to change later -- it is in every link the chapter
  * will ever be sent.
+ *
+ * The first question is what they are getting, because the answer removes
+ * most of the page. A chapter being launched wants the CRM working and its
+ * members in it; the workshop is a later decision and sometimes never a
+ * decision at all, and making somebody name twenty seats and four PALMS
+ * figures to get a pipeline was asking them to set up a thing they had not
+ * asked for.
  */
 export function NewChapterForm({ template }: { template: Team[] }) {
   const [values, setValues] = useState({
@@ -46,6 +53,9 @@ export function NewChapterForm({ template }: { template: Team[] }) {
     referralsReceivedPerMember: "",
     membersCsv: "",
   });
+  // What they are getting. CRM-only hides everything about the night, and
+  // the workshop can be switched on later from the chapter's own page.
+  const [workshop, setWorkshop] = useState(true);
   // A big chapter divides into power teams and runs two rounds; a small one
   // has nothing to divide and runs one.
   const [powerTeams, setPowerTeams] = useState(true);
@@ -66,7 +76,12 @@ export function NewChapterForm({ template }: { template: Team[] }) {
   const [flatSeats, setFlatSeats] = useState("");
   const [csvName, setCsvName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ slug: string; secret: string; members: number } | null>(null);
+  const [done, setDone] = useState<{
+    slug: string;
+    /** Null when they were created as a CRM and nothing else. */
+    secret: string | null;
+    members: number;
+  } | null>(null);
   const [pending, startTransition] = useTransition();
 
   const slugProblem = useMemo(
@@ -95,7 +110,7 @@ export function NewChapterForm({ template }: { template: Team[] }) {
       // A chapter that does not group its seats enters them as one list, and
       // the team each seat needs is worked out rather than asked for.
       let seatRows = seats;
-      if (!seatCategories) {
+      if (workshop && !seatCategories) {
         const assigned = assignSeatsToTeams(readSeatList(flatSeats));
         if (!assigned.ok) {
           setError(assigned.error);
@@ -117,6 +132,7 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         seatCategoriesEnabled: seatCategories,
         leaderboardEnabled: leaderboard,
         categoryRoundEnabled: categoryRound,
+        workshopEnabled: workshop,
       };
       const result = await createChapterAction(payload);
       if (!result.ok) {
@@ -134,34 +150,67 @@ export function NewChapterForm({ template }: { template: Team[] }) {
           {values.name} is set up.
         </h1>
         <p className="mt-1 text-sm text-muted">
-          {done.members} {done.members === 1 ? "member" : "members"} added. They
-          sign in with the address on their own member record.
+          {done.members === 0
+            ? "Nobody is in it yet. Add them on the chapter's own page — by hand or from a spreadsheet — and they sign in with the address on their member record."
+            : `${done.members} ${done.members === 1 ? "member" : "members"} added. They sign in with the address on their own member record.`}
         </p>
 
         <dl className="mt-5 space-y-3">
           <Fact label="Their CRM" value={`https://${chapterCrmHost(done.slug)}`} />
-          <Fact label="Their workshop" value={`https://${chapterWorkshopHost(done.slug)}`} />
-          <Fact
-            label="Workshop admin link"
-            value={`https://${chapterWorkshopHost(done.slug)}/admin/${done.secret}`}
-          />
+          {done.secret ? (
+            <>
+              <Fact
+                label="Their workshop"
+                value={`https://${chapterWorkshopHost(done.slug)}`}
+              />
+              <Fact
+                label="Workshop admin link"
+                value={`https://${chapterWorkshopHost(done.slug)}/admin/${done.secret}`}
+              />
+            </>
+          ) : null}
         </dl>
 
-        <p className="mt-4 rounded-2xl border border-bni bg-surface-muted p-3 text-sm font-semibold text-foreground">
-          Copy that admin link somewhere safe now. Only its fingerprint is
-          stored, so it cannot be shown again — if it is lost, generate another.
+        {done.secret ? (
+          <p className="mt-4 rounded-2xl border border-bni bg-surface-muted p-3 text-sm font-semibold text-foreground">
+            Copy that admin link somewhere safe now. Only its fingerprint is
+            stored, so it cannot be shown again — if it is lost, generate another.
+          </p>
+        ) : (
+          <p className="mt-4 rounded-2xl border border-border bg-surface-muted p-3 text-sm text-foreground">
+            No workshop yet, which is what you asked for. Their page can
+            generate the admin link whenever they want one, and the seats and
+            the night&rsquo;s options are all editable there.
+          </p>
+        )}
+
+        {/* The one thing somebody always asks next, and the answer is on a
+            different host from the page they are reading. */}
+        <p className="mt-4 rounded-2xl border border-border bg-surface-muted p-3 text-sm text-foreground">
+          <span className="font-bold">To get them in:</span> add their members
+          below, then open{" "}
+          <span className="break-all font-mono text-xs">
+            {chapterCrmHost(done.slug)}/members
+          </span>{" "}
+          and send the welcome email. It tells each of them where their
+          pipeline is and how to sign in.
         </p>
 
         <p className="mt-4 text-xs text-muted">
           Their addresses need DNS pointing at this app before they resolve.
         </p>
 
-        <Link
-          href="/platform"
-          className="mt-5 inline-block rounded-xl bg-bni px-4 py-2.5 text-sm font-bold text-white"
-        >
-          Back to the chapters
-        </Link>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <Link
+            href={`/platform/${done.slug}`}
+            className="inline-block rounded-xl bg-bni px-4 py-2.5 text-sm font-bold text-white"
+          >
+            {done.members === 0 ? "Add their members" : "Open the chapter"}
+          </Link>
+          <Link href="/platform" className="text-sm font-semibold text-muted">
+            Back to the chapters
+          </Link>
+        </div>
       </div>
     );
   }
@@ -173,9 +222,30 @@ export function NewChapterForm({ template }: { template: Team[] }) {
     <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6">
       <h1 className="text-xl font-bold text-foreground">Add a chapter</h1>
       <p className="mt-0.5 text-sm text-muted">
-        They get their own CRM, their own workshop and their own members. None
-        of it is visible to any other chapter.
+        They get their own members and their own data, and none of it is
+        visible to any other chapter. Only the name and the web address are
+        required — everything else can be filled in later on their own page.
       </p>
+
+      <Section
+        title="What they are getting"
+        note="Not a decision to agonise over: the workshop can be switched on from their own page whenever they want it."
+      >
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Choice
+            picked={!workshop}
+            onPick={() => setWorkshop(false)}
+            title="The CRM only"
+            what="Their visitor pipeline, their members and their follow-ups. Nothing about the night to fill in."
+          />
+          <Choice
+            picked={workshop}
+            onPick={() => setWorkshop(true)}
+            title="The CRM and the workshop"
+            what="Both, with the night's options, its open seats and their own figures set below."
+          />
+        </div>
+      </Section>
 
       <Section title="The chapter">
         <Field label="Name" hint="As they say it. It appears on their board and in their emails.">
@@ -205,6 +275,17 @@ export function NewChapterForm({ template }: { template: Team[] }) {
             </p>
           ) : null}
         </Field>
+        {/* Up here rather than with the workshop's figures, because the CRM
+            puts it at the top of every email it sends on their behalf. A
+            chapter with no workshop still needs it. */}
+        <ImageUpload
+          label="Chapter logo"
+          description="Optional. Shown on their board, their printed poster and the top of their emails. PNG or SVG with a transparent background works best."
+          value={values.chapterLogoUrl}
+          onChange={(url) => set("chapterLogoUrl", url)}
+          folder="logos/chapter"
+          aspect="square"
+        />
       </Section>
 
       <Section title="When and where they meet">
@@ -259,6 +340,8 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         </Field>
       </Section>
 
+      {workshop ? (
+      <>
       <Section
         title="Their numbers"
         note="From their own PALMS. The workshop's closing argument is built entirely on these, so a chapter that knows its figures should give them — anything left blank falls back to Dabbers'."
@@ -312,14 +395,6 @@ export function NewChapterForm({ template }: { template: Team[] }) {
             />
           </Field>
         </div>
-        <ImageUpload
-          label="Chapter logo"
-          description="Optional. Shown on their board and printed poster. PNG or SVG with a transparent background works best."
-          value={values.chapterLogoUrl}
-          onChange={(url) => set("chapterLogoUrl", url)}
-          folder="logos/chapter"
-          aspect="square"
-        />
       </Section>
 
       <Section
@@ -457,10 +532,12 @@ export function NewChapterForm({ template }: { template: Team[] }) {
         </div>
         )}
       </Section>
+      </>
+      ) : null}
 
       <Section
         title="Their members"
-        note="Paste from a spreadsheet. A header row of Name, Email, Company, Seat is enough; Phone and Power team are optional."
+        note="Optional, and often better done afterwards. Paste from a spreadsheet — a header row of Name, Email, Company, Seat is enough; Phone and Power team are optional. Leave it empty and the chapter is created with nobody in it, ready for its list whenever it arrives."
       >
         <div className="flex flex-wrap items-center gap-3">
           <label className="cursor-pointer rounded-xl border border-border px-3 py-2 text-sm font-semibold text-foreground">
@@ -534,6 +611,35 @@ export function NewChapterForm({ template }: { template: Team[] }) {
   );
 }
 
+
+/** One of two answers to a question, picked by clicking it. */
+function Choice({
+  picked,
+  onPick,
+  title,
+  what,
+}: {
+  picked: boolean;
+  onPick: () => void;
+  title: string;
+  what: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={picked}
+      className={`rounded-xl border p-3 text-left transition ${
+        picked
+          ? "border-bni bg-surface-muted"
+          : "border-border bg-white hover:border-bni/40"
+      }`}
+    >
+      <span className="block text-sm font-bold text-foreground">{title}</span>
+      <span className="mt-0.5 block text-xs text-muted">{what}</span>
+    </button>
+  );
+}
 
 /** One decision about how the night reads, explaining both answers. */
 function NightToggle({

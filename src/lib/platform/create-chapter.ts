@@ -12,9 +12,14 @@ import { slugifyMemberName } from "@/lib/members";
 /**
  * Creating a chapter.
  *
- * This writes five things -- the chapter, its settings, its twenty seats, its
- * members and its admin secret -- and it CANNOT be a transaction, because the
- * Neon HTTP driver has none.
+ * This writes up to five things -- the chapter, its settings, its twenty
+ * seats, its members and its workshop admin secret -- and it CANNOT be a
+ * transaction, because the Neon HTTP driver has none.
+ *
+ * Only the first two are compulsory. A chapter can be created as a CRM and
+ * nothing else, with nobody in it yet, which is what launching one actually
+ * looks like: the address and the pipeline come first, the list of members
+ * follows, and the workshop may never follow at all.
  *
  * So it is built to be safe without one. Everything hangs off the chapter row
  * by a cascading foreign key, which means a failure anywhere after the first
@@ -47,6 +52,23 @@ export type NewChapter = {
   seats?: Array<{ teamId: TeamId; seatIndex: number; name: string }>;
   members?: NewMember[];
   /**
+   * Whether they are running the visitor workshop as well as the CRM.
+   *
+   * A chapter being launched wants the CRM first and the workshop weeks
+   * later, if at all, so this exists to let the setup stop at the half they
+   * actually need. False skips only the admin secret: there is no workshop
+   * to administer until somebody generates one, and the chapter page can do
+   * that whenever they are ready.
+   *
+   * It deliberately does NOT skip the seats. `getChapterTeams` falls back to
+   * the shipped TEAMS when a chapter has none of its own, so a chapter
+   * created without seats would quietly show Dabbers' twenty on its pipeline
+   * map -- the exact "right for one chapter, silently wrong for the rest"
+   * failure this app keeps having. Its own rows, editable and visibly
+   * its own, are the lesser evil, and the form says so.
+   */
+  workshopEnabled?: boolean;
+  /**
    * Whether they run the workshop with power teams.
    *
    * A small chapter has none to divide, so round one has nothing to divide
@@ -76,7 +98,14 @@ export type NewChapter = {
 };
 
 export type CreateResult =
-  | { ok: true; chapterId: string; slug: string; secret: string; members: number }
+  | {
+      ok: true;
+      chapterId: string;
+      slug: string;
+      /** Null for a CRM-only chapter: there is no workshop to administer. */
+      secret: string | null;
+      members: number;
+    }
   | { ok: false; error: string };
 
 function randomSecret(): string {
@@ -144,12 +173,16 @@ export async function createChapter(input: NewChapter): Promise<CreateResult> {
       tyfcbSourceUrl: null,
     });
 
+    // Always, even CRM-only -- see workshopEnabled above.
     await createChapterSeats(chapter.id, input.seats);
 
+    // Nobody has to be added now. A chapter is often created before its list
+    // is to hand, and the members can be added or imported on its own page
+    // afterwards.
     const written = await addMembers(chapter.id, input.members ?? []);
 
-    const secret = randomSecret();
-    await setWorkshopAdminSecret(chapter.id, secret);
+    const secret = (input.workshopEnabled ?? true) ? randomSecret() : null;
+    if (secret) await setWorkshopAdminSecret(chapter.id, secret);
 
     return { ok: true, chapterId: chapter.id, slug, secret, members: written };
   } catch (error) {
